@@ -1,0 +1,26 @@
+{
+  "split": "test",
+  "index_on": "structure_embedding",
+  "embedding_dim": 256,
+  "num_samples": 9046,
+  "lattice_mean": [
+    4.986886978149414,
+    5.6703619956970215,
+    7.704805850982666,
+    86.33902740478516,
+    84.56265258789062,
+    85.8603744506836
+  ],
+  "lattice_std": [
+    1.2426249980926514,
+    1.528176188468933,
+    3.7350544929504395,
+    18.7049617767334,
+    16.115110397338867,
+    19.37506103515625
+  ],
+  "cl_ckpt": "/public/home/huangtianqi/res/PXRDGen/data/outs/CL/T_t_0_05/last_one.ckpt",
+  "encoder_type": "Transformer",
+  "data_path": "/public/home/huangtianqi/res/PXRDGen/data/mp20",
+  "build_time": "2026-03-11T18:59:27.472136"
+}

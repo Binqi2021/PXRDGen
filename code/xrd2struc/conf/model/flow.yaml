@@ -5,9 +5,9 @@ cost_lattice: 1.
 timesteps: 1000
 align: false
 
-encoder_xrd_fix: None
+encoder_xrd_fix: false
 ckpt_path: ${workpath}/pre_ckpt/
-encoder_xrd_ckpt: CL.ckpt
+encoder_xrd_ckpt: CL_CNN_0_05.ckpt
 encoder_xrd:
   _target_: pxrdgen.model.encoder_xrd.xrd_encoder_T
   hidden_size: 128

@@ -1,6 +1,11 @@
 import sys, os
-sys.path.insert(0, r'/g2full/GSAS-II/GSASII') ## remember to change it!
-import GSASIIscriptable as G2sc
+# Add GSAS-II parent directory to make it importable as a package
+sys.path.insert(0, r'/public/home/huangtianqi/res/pxrdgen/g2full/GSAS-II')
+
+from GSASII import GSASIIpath
+GSASIIpath.SetBinaryPath(True)
+from GSASII import GSASIIscriptable as G2sc
+
 import numpy as np
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
 from pymatgen.core.structure import Structure
@@ -10,10 +15,13 @@ from pymatgen.analysis.structure_matcher import StructureMatcher
 
 G2sc.SetPrintLevel('none')
 
-work_dir = '/code/Rietveld/Ce6Al3Ga3Ni6'
-save_dir = '/results'
-prmfile = '/code/Rietveld/INST_XRY_Cu.PRM'
+work_dir = '/public/home/huangtianqi/res/PXRDGen/code/Rietveld/Ce6Al3Ga3Ni6'
+save_dir = '/public/home/huangtianqi/res/PXRDGen/code/Rietveld/results'
+prmfile = '/public/home/huangtianqi/res/PXRDGen/code/Rietveld/INST_XRY_Cu.PRM'
 name = 'Ce6Al3Ga3Ni6'
+
+# Create results directory
+os.makedirs(save_dir, exist_ok=True)
 
 def XRD_data(cif_file, start=5.0, end=80.0, gap=0.01, norm=False):
     gpx = G2sc.G2Project(filename=os.path.join(save_dir, 'xrd.gpx') )
@@ -64,7 +72,7 @@ def Rietveld_constrained_with_spacegroup(name, save_xrd):
 
     gpx = G2sc.G2Project(filename=os.path.join(save_dir, 'start.gpx'))
     hist1 = gpx.add_powder_histogram(save_xrd, prmfile)
-    phase0 = gpx.add_phase(os.path.join(work_dir, name+'_refine_con.cif'), phasename='a',histograms=[hist1],fmthint='CIF')
+    phase0 = gpx.add_phase(os.path.join(save_dir, name+'_refine_con.cif'), phasename='a',histograms=[hist1],fmthint='CIF')
     gpx.data['Controls']['data']['max cyc'] = 100
 
     refdict0 = {"clear":{'Sample Parameters':['Scale']}}

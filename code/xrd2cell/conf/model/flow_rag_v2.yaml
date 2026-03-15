@@ -1,0 +1,33 @@
+defaults:
+  - flow
+
+_target_: pxrdgen.model.flow_shift_align.LFlow
+
+# XRD encoder (frozen, shared for task and retrieval)
+encoder_xrd:
+  _target_: pxrdgen.model.encoder_xrd.xrd_encoder_CNN
+
+encoder_xrd_ckpt: CL_CNN_0_05.ckpt  # Frozen encoder for consistent embedding space
+
+# Retrieval setup
+use_retrieval: true
+retrieval_db_path: ${workpath}/retrieval_db_v2
+retrieval_k: 3
+
+# Fusion module
+fusion:
+  _target_: pxrdgen.model.adaptive_fusion.AdaptiveFusion
+  task_dim: 256
+  ret_dim: 384  # 128 (lattice) + 256 (structure_emb)
+  num_heads: 4
+  dropout: 0.1
+  confidence_threshold: 0.85
+
+# Decoder (simplified, no retrieval params)
+decoder:
+  _target_: pxrdgen.model.decoder.SimpleNet
+  latent_dim: ${model.time_dim}
+  time_dim: ${model.time_dim}
+  hidden_dim1: 512
+  hidden_dim2: 256
+  fc_num_layers: 5

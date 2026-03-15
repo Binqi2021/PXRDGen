@@ -13,8 +13,7 @@ import torch.multiprocessing
 warnings.filterwarnings('ignore')
 torch.multiprocessing.set_sharing_strategy('file_system')
 
-
-PROJECT_ROOT = Path('/code/CL')
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 @hydra.main(config_path=str(PROJECT_ROOT/'conf'), config_name="default")
 def main(cfg: DictConfig):

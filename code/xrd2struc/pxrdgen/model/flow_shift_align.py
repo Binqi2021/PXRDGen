@@ -465,3 +465,207 @@ class CSPFlow(BaseModule):
 
 
         return  traj_stack
+
+
+class CSPFlowRAG(CSPFlow):
+    """CSPFlow with retrieval-augmented generation via pre-fusion."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        # Retriever (loaded from pre-built FAISS database)
+        from pxrdgen.retrieval.retriever import XRDRetriever
+        self.retriever = XRDRetriever(
+            db_path=self.hparams.retrieval_db_path,
+            k=self.hparams.retrieval_k,
+        )
+
+        # Pre-fusion MLP: concat(xrd_emb, retrieved_emb) -> fused_emb
+        emb_dim = self.hparams.time_dim  # 256
+        self.retrieval_fusion = nn.Sequential(
+            nn.Linear(emb_dim * 2, emb_dim),
+            nn.SiLU(),
+            nn.Linear(emb_dim, emb_dim),
+        )
+
+    def _encode_and_fuse(self, batch, exclude=True):
+        """Encode XRD, retrieve, and fuse into a single conditioning vector."""
+        # Frozen encoder: block gradient to preserve CL alignment with FAISS index
+        with torch.no_grad():
+            encoded_xrd = self.xrd_encoder(batch.xrd_array)
+            encoded_xrd = F.normalize(encoded_xrd, dim=-1)
+
+        # Retrieval
+        if exclude and hasattr(batch, 'mp_id'):
+            mp_ids = batch.mp_id
+            struc_embs, sims, _ = self.retriever.retrieve_with_exclusion(
+                encoded_xrd, mp_ids
+            )
+        else:
+            struc_embs, sims, _ = self.retriever.retrieve(encoded_xrd)
+
+        # Move retrieved tensors to model device
+        struc_embs = struc_embs.to(self.device)
+        sims = sims.to(self.device)
+
+        # Aggregate Top-K: temperature-scaled similarity weighting
+        # struc_embs: (B, K, D), sims: (B, K)
+        tau = self.hparams.retrieval_temperature
+        weights = F.softmax(sims / tau, dim=-1).unsqueeze(-1)  # (B, K, 1)
+        retrieved_emb = (struc_embs * weights).sum(dim=1)  # (B, D)
+
+        # Pre-fusion
+        fused = self.retrieval_fusion(
+            torch.cat([encoded_xrd, retrieved_emb], dim=-1)
+        )
+
+        # Log metrics for monitoring
+        if self.training:
+            cos_sim = F.cosine_similarity(encoded_xrd, retrieved_emb, dim=-1)
+            self.log('top1_sim', sims[:, 0].mean(), prog_bar=True)
+            self.log('top1_weight', weights[:, 0, 0].mean(), prog_bar=True)
+            self.log('xrd_ret_cos', cos_sim.mean())
+
+        return fused
+
+    def forward(self, batch):
+        batch_size = batch.num_graphs
+        times = self.uniform_sample_t(batch_size, self.device)
+        time_emb = self.time_embedding(times)
+
+        c1 = times / self.timesteps
+        c0 = 1 - c1
+
+        lattices = lattice_params_to_matrix_torch(batch.lengths, batch.angles)
+        frac_coords = batch.frac_coords
+
+        rand_l, rand_x = torch.randn_like(lattices), torch.rand_like(frac_coords)
+
+        input_lattice = c0[:, None, None] * lattices + c1[:, None, None] * rand_l
+        if self.keep_lattice:
+            input_lattice = lattices
+
+        optimal_rand_x = self.lap(rand_x, frac_coords, batch.atom_types, batch.num_atoms, batch.batch)
+        optimal_delta_f = self.find_opt_f1_minus_f2(optimal_rand_x, frac_coords)
+        optimal_delta_f = self.de_translation(optimal_delta_f, batch.batch)
+
+        c1_per_atom = c1.repeat_interleave(batch.num_atoms)[:, None]
+        input_frac_coords = (frac_coords + c1_per_atom * optimal_delta_f) % 1.
+
+        # RAG: encode + retrieve + fuse
+        fused_xrd = self._encode_and_fuse(batch, exclude=True)
+
+        pred_l, pred_x = self.decoder(
+            time_emb, batch.atom_types, input_frac_coords,
+            input_lattice, batch.num_atoms, batch.batch, fused_xrd
+        )
+        pred_x = self.de_translation(pred_x, batch.batch)
+        tar_x = -optimal_delta_f
+
+        loss_lattice = self.clip_loss(F.mse_loss(pred_l, rand_l))
+        loss_coord = self.clip_loss(F.mse_loss(pred_x, tar_x))
+
+        loss = (
+            self.hparams.cost_lattice * loss_lattice +
+            self.hparams.cost_coord * loss_coord
+        )
+
+        return {
+            'loss': loss,
+            'loss_lattice': loss_lattice,
+            'loss_coord': loss_coord,
+        }
+
+    @torch.no_grad()
+    def sample(self, batch, diff_ratio=1.0, step_lr=5, infer_timesteps=200):
+        batch_size = batch.num_graphs
+
+        # RAG: encode + retrieve + fuse (no self-exclusion at inference)
+        fused_xrd = self._encode_and_fuse(batch, exclude=False)
+
+        l_T = torch.randn([batch_size, 3, 3]).to(self.device)
+        x_T = torch.rand([batch.num_nodes, 3]).to(self.device)
+        if self.keep_lattice:
+            l_T = lattice_params_to_matrix_torch(batch.lengths, batch.angles)
+
+        assert self.timesteps % infer_timesteps == 0
+        mult = self.timesteps // infer_timesteps
+        time_start = self.timesteps - mult
+
+        traj = {time_start: {
+            'num_atoms': batch.num_atoms,
+            'atom_types': batch.atom_types,
+            'frac_coords': x_T % 1.,
+            'lattices': l_T,
+        }}
+
+        for t in tqdm(range(time_start, 0, -mult)):
+            times = torch.full((batch_size,), t, device=self.device)
+            time_emb = self.time_embedding(times)
+
+            x_t = traj[t]['frac_coords']
+            l_t = traj[t]['lattices']
+
+            pred_l, pred_x = self.decoder(
+                time_emb, batch.atom_types, x_t, l_t,
+                batch.num_atoms, batch.batch, fused_xrd
+            )
+            pred_x = self.de_translation(pred_x, batch.batch)
+
+            step_size = 1. / infer_timesteps
+            x_t_minus_1 = x_t + step_size * pred_x * (1 + step_lr * (1 - t / self.timesteps))
+            l_t_minus_1 = l_t - step_size * (pred_l - l_t) / (1. - t / self.timesteps) if not self.keep_lattice else l_t
+
+            traj[t - mult] = {
+                'num_atoms': batch.num_atoms,
+                'atom_types': batch.atom_types,
+                'frac_coords': x_t_minus_1 % 1.,
+                'lattices': l_t_minus_1,
+            }
+
+        return traj[0]
+
+    @torch.no_grad()
+    def sample_given_inital_cell(self, batch, initial_cell, step_lr=5, infer_timesteps=200):
+        batch_size = batch.num_graphs
+        fused_xrd = self._encode_and_fuse(batch, exclude=False)
+
+        x_T = torch.rand([batch.num_nodes, 3]).to(self.device)
+        l_T = lattice_params_to_matrix_torch(initial_cell[:, :3], initial_cell[:, 3:6])
+
+        assert self.timesteps % infer_timesteps == 0
+        mult = self.timesteps // infer_timesteps
+        time_start = self.timesteps - mult
+
+        traj = {time_start: {
+            'num_atoms': batch.num_atoms,
+            'atom_types': batch.atom_types,
+            'frac_coords': x_T % 1.,
+            'lattices': l_T,
+        }}
+
+        for t in tqdm(range(time_start, 0, -mult)):
+            times = torch.full((batch_size,), t, device=self.device)
+            time_emb = self.time_embedding(times)
+
+            x_t = traj[t]['frac_coords']
+            l_t = traj[t]['lattices']
+
+            pred_l, pred_x = self.decoder(
+                time_emb, batch.atom_types, x_t, l_t,
+                batch.num_atoms, batch.batch, fused_xrd
+            )
+            pred_x = self.de_translation(pred_x, batch.batch)
+
+            step_size = 1. / infer_timesteps
+            x_t_minus_1 = x_t + step_size * pred_x * (1 + step_lr * (1 - t / self.timesteps))
+            l_t_minus_1 = l_t
+
+            traj[t - mult] = {
+                'num_atoms': batch.num_atoms,
+                'atom_types': batch.atom_types,
+                'frac_coords': x_t_minus_1 % 1.,
+                'lattices': l_t_minus_1,
+            }
+
+        return traj[0]

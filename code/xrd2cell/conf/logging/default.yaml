@@ -14,7 +14,8 @@ model_checkpoints:
   mode: 'min'
   save_top_k: 1
   verbose: False
-  save_last: False
+  save_last: True
+  every_n_epochs: 10
 
 reproducibility:
   determine: True
@@ -30,7 +31,7 @@ wandb:
   group: xrd2cell
 
 wandb_watch:
-  log: 'all'
+  log: 'gradients'
   log_freq: 500
 
 pl_trainer:
@@ -39,6 +40,7 @@ pl_trainer:
   num_sanity_val_steps: 2
   gradient_clip_val: 0.5
   gradient_clip_algorithm: 'value'
+  check_val_every_n_epoch: 1
   accelerator: 'gpu'
   devices: [0]
 

@@ -37,10 +37,10 @@ def get_plot(testloader, model, model_path, label):
         similarity = model.get_similarity(batch_demo)
         similarity = similarity.cpu().numpy()
         plt.imshow(similarity, cmap='hot_r', interpolation='nearest')
-        plt.colorbar()  # 添加颜色条
-        plt.title(str(ckpt[label]).split('/')[-1])  # 设置标题
-        plt.xlabel('CXRD')                           # 设置X轴标签
-        plt.ylabel('Crystal')                       # 设置Y轴标签
+        plt.colorbar()
+        plt.title(str(ckpt[label]).split('/')[-1])
+        plt.xlabel('CXRD')
+        plt.ylabel('Crystal')
         name = str(model_path).split('/')[-1]
         plt.savefig('/results/'+str(name)+'.png')
         break

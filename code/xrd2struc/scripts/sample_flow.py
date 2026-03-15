@@ -8,7 +8,7 @@ import torch
 import os
 import sys
 sys.path.append('.')
-from pxrdgen.model.flow_shift_align import CSPFlow
+from pxrdgen.model.flow_shift_align import CSPFlow, CSPFlowRAG
 from torch_geometric.data import Data, Batch
 from torch.utils.data import Dataset
 from torch_geometric.data import DataLoader
@@ -56,11 +56,17 @@ class SampleDataset(Dataset):
 
 def load_model(model_path, label=-1):
     with initialize_config_dir(str(model_path/'.hydra')):
-        
+
         cfg = hydra.compose(config_name='config')
         ckpt = list(sorted(model_path.glob('*.ckpt')))
         print(str(ckpt[label]))
-        model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
+
+        # Auto-detect model class from saved config
+        target = cfg.model.get('_target_', '')
+        if 'CSPFlowRAG' in target:
+            model = CSPFlowRAG.load_from_checkpoint(str(ckpt[label]), **cfg.model)
+        else:
+            model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
         model.eval()
 
         return model
@@ -133,10 +139,12 @@ def main(args):
         else:
             print(f"{i+1} Error Structure.")
 
-    if os.path.exists('/code/xrd2struc/samples/%s_target.cif'%args.formula):
+    samples_dir = Path(__file__).resolve().parent.parent / "samples"
+    target_file = samples_dir / f"{args.formula}_target.cif"
+    if target_file.exists():
         print('The target file exists, try to compare the predicted files with the target file:')
-        s1 = Structure.from_file('/code/xrd2struc/samples/%s_target.cif'%args.formula)
-        predict_files = '/results/%s'%args.formula
+        s1 = Structure.from_file(target_file)
+        predict_files = Path(args.save_path) / args.formula
         s2_list = os.listdir(predict_files)
         for s in s2_list:
             try:

@@ -13,7 +13,7 @@ from pxrdgen.data.utils import build_callbacks, Wandb_logger
 warnings.filterwarnings('ignore')
 MProcess.set_sharing_strategy('file_system')
 
-PROJECT_ROOT = Path('/code/xrd2struc')
+PROJECT_ROOT = Path(__file__).resolve().parent
 
 @hydra.main(config_path=str(PROJECT_ROOT/'conf'), config_name="default")
 def main(cfg: DictConfig):
@@ -38,7 +38,8 @@ def main(cfg: DictConfig):
     )
     
     hydra.utils.log.info("Start training!")
-    trainer.fit(model=model, datamodule=dataModule)
+    ckpt_path = cfg.get('resume_ckpt', None)
+    trainer.fit(model=model, datamodule=dataModule, ckpt_path=ckpt_path)
     hydra.utils.log.info("Start testing!")
     trainer.test(datamodule=dataModule, ckpt_path='last')
 
@@ -49,5 +50,4 @@ def main(cfg: DictConfig):
 
 if __name__ == '__main__':
     main()
-
 

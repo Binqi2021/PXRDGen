@@ -134,10 +134,12 @@ def main(args):
         else:
             print(f"{i+1} Error Structure.")
     
-    if os.path.exists('/code/xrd2struc/samples/%s_target.cif'%args.formula):
+    samples_dir = Path(__file__).resolve().parent.parent / "samples"
+    target_file = samples_dir / f"{args.formula}_target.cif"
+    if target_file.exists():
         print('The target file exists, try to compare the predicted files with the target file:')
-        s1 = Structure.from_file('/code/xrd2struc/samples/%s_target.cif'%args.formula)
-        predict_files = '/results/%s'%args.formula
+        s1 = Structure.from_file(target_file)
+        predict_files = Path(args.save_path) / args.formula
         s2_list = os.listdir(predict_files)
         for s in s2_list:
             s2 = Structure.from_file(os.path.join(predict_files, s))

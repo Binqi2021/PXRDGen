@@ -1,0 +1,45 @@
+data:
+  file_path: /data/mp20
+  datamodule:
+    _target_: pxrdgen.data.datamodule.XRDDataModule
+    datasets:
+      train:
+        _target_: pxrdgen.data.dataset.XRDDataset
+        save_path: ${data.file_path}/train.pt
+      valid:
+        _target_: pxrdgen.data.dataset.XRDDataset
+        save_path: ${data.file_path}/valid.pt
+      test:
+        _target_: pxrdgen.data.dataset.XRDDataset
+        save_path: ${data.file_path}/test.pt
+    num_workers: 4
+    batch_size: 256
+model:
+  _target_: pxrdgen.model.flow_shift_align.CSPFlow
+  time_dim: 256
+  cost_coord: 100.0
+  cost_lattice: 0
+  timesteps: 1000
+  align: false
+  encoder_xrd_fix: false
+  ckpt_path: ${workpath}/pre_ckpt/
+  encoder_xrd_ckpt: CL_CNN_0_05.ckpt
+  encoder_xrd:
+    _target_: pxrdgen.model.encoder_xrd.xrd_encoder_CNN
+    hidden_size: 128
+    num_layers: 4
+    num_heads: 4
+    dropout: 0.1
+    latent_size: ${model.time_dim}
+  decoder:
+    _target_: pxrdgen.model.cspnet.CSPNet
+    hidden_dim: 512
+    latent_dim: ${model.time_dim}
+    max_atoms: 100
+    num_layers: 6
+    act_fn: silu
+    dis_emb: sin
+    num_freqs: 128
+    ln: true
+    ip: true
+workpath: /code/xrd2struc

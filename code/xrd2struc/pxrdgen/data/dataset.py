@@ -16,6 +16,7 @@ class XRDDataset(Dataset):
         xrd_array = data_dict['xrd_array']
         data = Data(
             id = index,
+            mp_id = data_dict['mp_id'],
             frac_coords=torch.Tensor(frac_coords),
             atom_types=torch.LongTensor(atom_types),
             lengths=torch.Tensor(lengths).view(1, -1),

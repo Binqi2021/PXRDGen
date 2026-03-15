@@ -16,4 +16,4 @@ core:
   tags:
     - ${now:%Y-%m-%d}
 
-workpath: /code/xrd2struc
+workpath: ${oc.env:PXRDGEN_WORKPATH,${hydra:runtime.cwd}}

@@ -13,9 +13,11 @@ gsas_home = os.environ.get("GSASII_HOME")
 if gsas_home:
     sys.path.insert(0, gsas_home)
 else:
-    sys.path.insert(0, os.path.expanduser("~/g2full/GSAS-II"))
-    sys.path.insert(0, "/g2full/GSAS-II")
-import GSASII.GSASIIlattice as G2lat
+    sys.path.insert(0, "/public/home/huangtianqi/res/pxrdgen/g2full/GSAS-II")
+    # Removed old path
+from GSASII import GSASIIpath
+GSASIIpath.SetBinaryPath(True)
+from GSASII import GSASIIlattice as G2lat
 from fastdtw import fastdtw
 from tqdm import tqdm
 from torch_geometric.data import DataLoader

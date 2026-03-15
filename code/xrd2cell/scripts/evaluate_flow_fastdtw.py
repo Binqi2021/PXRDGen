@@ -13,9 +13,11 @@ gsas_home = os.environ.get("GSASII_HOME")
 if gsas_home:
     sys.path.insert(0, gsas_home)
 else:
-    sys.path.insert(0, os.path.expanduser("~/g2full/GSAS-II"))
-    sys.path.insert(0, "/g2full/GSAS-II")
-import GSASII.GSASIIlattice as G2lat
+    sys.path.insert(0, "/public/home/huangtianqi/res/pxrdgen/g2full/GSAS-II")
+    # Removed old path
+from GSASII import GSASIIpath
+GSASIIpath.SetBinaryPath(True)
+from GSASII import GSASIIlattice as G2lat
 from fastdtw import fastdtw
 from tqdm import tqdm
 from torch_geometric.data import DataLoader
@@ -25,8 +27,8 @@ warnings.filterwarnings('ignore')
 
 def load_model(model_path, load_data = False, label=1):
     with initialize_config_dir(str(model_path/'.hydra')):
-        
-        cfg = hydra.compose(config_name='config')
+        workpath = os.environ.get('PXRDGEN_WORKPATH', str(Path('.').resolve()))
+        cfg = hydra.compose(config_name='config', overrides=[f'workpath={workpath}'])
         ckpt = list(sorted(model_path.glob('*.ckpt')))
         print(str(ckpt[label]))
         model = LFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
@@ -70,9 +72,15 @@ def get_d_from_lattice(cell_predict):
 
 
 def error_func(cell_pre, d_true):
-    d1 = get_d_from_lattice(cell_pre)
-    distance, _ = fastdtw(np.array(d1), np.array(d_true))
-    return distance
+    try:
+        d1 = get_d_from_lattice(cell_pre)
+        if len(d1) == 0 or len(d_true) == 0:
+            return float('inf')
+        distance, _ = fastdtw(np.array(d1), np.array(d_true))
+        return distance
+    except Exception as e:
+        # Handle invalid lattice parameters or fastdtw errors
+        return float('inf')
 
 
 def flow(loader, model, num_evals, num_L_sample):

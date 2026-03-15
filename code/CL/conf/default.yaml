@@ -15,4 +15,4 @@ core:
   tags:
     - ${now:%Y-%m-%d}
 
-workpath: /code/CL
+workpath: ${oc.env:PXRDGEN_WORKPATH,${hydra:runtime.cwd}}

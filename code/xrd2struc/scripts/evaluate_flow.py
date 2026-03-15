@@ -1,12 +1,13 @@
 from pathlib import Path
 import argparse
 import hydra
-from hydra import initialize_config_dir
+from omegaconf import OmegaConf, DictConfig
 import warnings
 import torch
 import sys
+import os
 sys.path.append('.')
-from pxrdgen.model.flow_shift_align import CSPFlow
+from pxrdgen.model.flow_shift_align import CSPFlow, CSPFlowRAG
 from torch_geometric.data import Batch
 from torch_geometric.data import DataLoader
 import time
@@ -14,24 +15,33 @@ warnings.filterwarnings('ignore')
 
 
 def load_model(model_path, load_data = False, label=1):
-    with initialize_config_dir(str(model_path/'.hydra')):
-        
-        cfg = hydra.compose(config_name='config')
-        ckpt = list(sorted(model_path.glob('*.ckpt')))
-        print(str(ckpt[label]))
-        model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
-        model.eval()
+    # Load config directly, bypassing hydra runtime to avoid ${now:...} interpolation errors
+    cfg = OmegaConf.load(model_path / '.hydra' / 'config.yaml')
+    workpath = os.environ.get('PXRDGEN_WORKPATH', str(model_path))
+    # Resolve workpath interpolation manually
+    OmegaConf.update(cfg, 'workpath', workpath, merge=True)
 
-        if load_data:
-            # test_dataset = hydra.utils.instantiate(cfg.data.datamodule.datasets.test, _recursive_=False)
-            # testloader = DataLoader(test_dataset, shuffle=False, batch_size=256, num_workers=4)
-            datamodule = hydra.utils.instantiate(cfg.data.datamodule, _recursive_=False)
-            datamodule.setup()
-            testloader = datamodule.test_dataloader()
-            return model, testloader
-        
-        else:
-            return model
+    ckpt = list(sorted(model_path.glob('*.ckpt')))
+    print(str(ckpt[label]))
+
+    # Resolve model config (only depends on workpath, not ${now:...})
+    model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
+    target = model_cfg.get('_target_', '')
+    if 'CSPFlowRAG' in target:
+        model = CSPFlowRAG.load_from_checkpoint(str(ckpt[label]), **model_cfg)
+    else:
+        model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **model_cfg)
+    model.eval()
+
+    if load_data:
+        # Resolve data config (only depends on data.file_path, no ${now:...})
+        datamodule = hydra.utils.instantiate(cfg.data.datamodule, _recursive_=False)
+        datamodule.setup()
+        testloader = datamodule.test_dataloader()
+        return model, testloader
+
+    else:
+        return model
 
 
 def lattices_to_params_shape(lattices):

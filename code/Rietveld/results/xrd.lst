@@ -1,0 +1,125 @@
+********************************************************************************
+   General Structure Analysis System-II Crystal Structure Refinement
+              by Robert B. Von Dreele & Brian H. Toby
+                Argonne National Laboratory(C), 2010
+ This product includes software developed by the UChicago Argonne, LLC,
+            as Operator of Argonne National Laboratory.
+                          Please cite:
+   B.H. Toby & R.B. Von Dreele, J. Appl. Cryst. 46, 544-549 (2013)
+********************************************************************************
+ Least squares controls:
+ Refinement type: analytic Hessian
+ Maximum number of cycles: 0
+ Regularize hydrogens (if any): False
+ Initial shift factor: 1.000
+
+ Phases:
+
+ Phase name: B
+=======================================================================================================================================
+
+ X-ray scattering factors:
+   Symbol     fa                                      fb                                      fc
+---------------------------------------------------------------------------------------------------
+ Ce        21.16710  19.76950  11.85130   3.33049   2.81219   0.22684  17.60830 127.11300   1.86264
+ Al         6.42020   1.90020   1.59360   1.96460   3.03870   0.74260  31.54720  85.08860   1.11510
+ Ga        15.23540   6.70060   4.35910   2.96230   3.06690   0.24120  10.78050  61.41350   1.71890
+ Ni        12.83760   7.29200   4.44380   2.38000   3.87850   0.25650  12.17630  66.34210   1.03410
+
+ Electron scattering factors:
+   Symbol     fa                                                fb
+---------------------------------------------------------------------------------------------------
+ Ce         0.22270   1.07600   2.94820   5.84960   7.18340   0.05710   0.59460   3.20220  16.42530  95.70300
+ Al         0.11650   0.55040   1.01790   2.62950   1.57110   0.12950   1.26190   6.82420  28.45770  88.47500
+ Ga         0.21350   0.97680   1.66690   2.56620   1.67900   0.10200   1.02190   4.62750  22.87420  80.15350
+ Ni         0.23130   1.06570   1.82290   2.26090   1.18830   0.12100   1.26910   5.68700  27.09170  83.02850
+
+ Neutron scattering factors:
+   Symbol   isotope       mass       b       resonant terms
+---------------------------------------------------------------------------------------------------
+ Ce      Nat. Abund.    140.120    0.484
+ Al      Nat. Abund.     26.982    0.345
+ Ga      Nat. Abund.     69.720    0.729
+ Ni      Nat. Abund.     58.700    1.030
+
+ Space Group: P 1
+ The lattice is noncentrosymmetric primitive triclinic
+ The Laue symmetry is -1
+ The lattice point group is 1
+ Multiplicity of a general site is 1
+ The location of the origin is arbitrary in xyz
+ 
+ The equivalent positions are:
+
+ ( 1)     X,     Y,     Z 
+
+ Atoms:
+   name    type  refine?   x         y         z      frac site sym  mult I/A   Uiso     U11     U22     U33     U12     U13     U23
+---------------------------------------------------------------------------------------------------------------------------------------
+    Ce0     Ce          0.50000   0.42705   0.99998   1.000      1    1    I 0.01000                                                
+    Ce1     Ce          0.50000   0.92548   0.50043   1.000      1    1    I 0.01000                                                
+    Ce2     Ce          0.50000   0.78699   0.78736   1.000      1    1    I 0.01000                                                
+    Ce3     Ce          0.50000   0.28825   0.28874   1.000      1    1    I 0.01000                                                
+    Ce4     Ce          0.50000   0.28966   0.71030   1.000      1    1    I 0.01000                                                
+    Ce5     Ce          0.50000   0.78795   0.21156   1.000      1    1    I 0.01000                                                
+    Al6     Al          0.00000   0.11528   0.11547   1.000      1    1    I 0.01000                                                
+    Al7     Al          0.00000   0.11502   0.88433   1.000      1    1    I 0.01000                                                
+    Al8     Al          0.00000   0.61504   0.38537   1.000      1    1    I 0.01000                                                
+    Ga9     Ga          0.00000   0.26571   0.49959   1.000      1    1    I 0.01000                                                
+   Ga10     Ga          0.00000   0.76681   0.99985   1.000      1    1    I 0.01000                                                
+   Ga11     Ga          0.00000   0.61788   0.61676   1.000      1    1    I 0.01000                                                
+   Ni12     Ni          0.00000   0.00075   0.66805   1.000      1    1    I 0.01000                                                
+   Ni13     Ni          0.00000   0.49770   0.16773   1.000      1    1    I 0.01000                                                
+   Ni14     Ni          0.00000   0.49759   0.83383   1.000      1    1    I 0.01000                                                
+   Ni15     Ni          0.00000   0.99774   0.33244   1.000      1    1    I 0.01000                                                
+   Ni16     Ni          0.50000   0.00362   0.99986   1.000      1    1    I 0.01000                                                
+   Ni17     Ni          0.50000   0.50170   0.49836   1.000      1    1    I 0.01000                                                
+
+ Unit cell: a = 4.02288 b = 6.93978 c = 11.96268 alpha = 89.752 beta = 90.000 gamma = 90.000 volume = 333.970 Refine? False
+
+ Phase: B in histogram: PWDR A simulation
+=======================================================================================================================================
+ Phase fraction  :          1 Refine? False
+ Extinction coeff:     0.0000 Refine? False
+ March-Dollase PO:     1.0000 Refine? False Axis: 0 0 1
+
+ Size model    : isotropic equatorial:       1.000 Refine? False
+	 LG mixing coeff.:       1.0000 Refine? False
+
+ Mustrain model: isotropic equatorial:      1000.0 Refine? False
+	 LG mixing coeff.:      1.0000 Refine? False
+
+ Hydrostatic/elastic strain:
+ names :         D11         D22         D33         D12         D13         D23
+ values:           0           0           0           0           0           0
+ refine:       False       False       False       False       False       False
+
+ Histogram: PWDR A simulation histogram Id: 0
+=======================================================================================================================================
+ Instrument type: Bragg-Brentano
+ Histogram limits:     5.00 deg to    80.00 deg
+
+ Sample Parameters:
+ Goniometer omega = 0.00, chi = 0.00, phi = 0.00
+ name  :         Scale         Shift  Transparency    SurfRoughA    SurfRoughB
+ value :        1.0000        0.0000        0.0000        0.0000        0.0000
+ refine:          True         False         False         False         False
+
+ Instrument Parameters:
+ name  :     Azimuth I(L2)/I(L1)        Lam1        Lam2    Polariz.        SH/L           U           V           W
+ value :    0.000000    0.500000    1.540560    1.544330    0.700000    0.002000    2.000000   -2.000000    5.000000
+ refine:                   False                               False       False       False       False       False
+
+ name  :           X           Y           Z        Zero
+ value :    0.000000    0.000000    0.000000    0.000000
+ refine:       False       False       False       False
+
+ Background function: chebyschev-1 Refine? False
+ Coefficients:      1.000     0.000     0.000
+ Fixed background file: ; mult: 1.000  Refine? False
+
+ Refinement results:
+---------------------------------------------------------------------------------------------------------------------------------------
+ Number of function calls: 0 No. of observations: 7501 No. of parameters: 1 User rejected: 0 Sp. gp. extinct: 0
+ Refinement time =    0.333s,    0.333s/cycle, for 1 cycles
+ wR =   47.82%, chi**2 =      26678.3, GOF =   1.89

@@ -13,5 +13,5 @@ lr_scheduler:
   factor: 0.6
   patience: 30
   min_lr: 1e-4
-  
+
 max_epochs: 1000

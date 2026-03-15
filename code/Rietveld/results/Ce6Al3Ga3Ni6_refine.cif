@@ -1,0 +1,60 @@
+ 
+######################################################################
+data_last
+
+# phase info for a follows
+_pd_phase_name  a
+_cell_length_a  4.02283
+_cell_length_b  6.93949
+_cell_length_c  11.9633
+_cell_angle_alpha  89.7545
+_cell_angle_beta  89.9980
+_cell_angle_gamma  90.0210
+_cell_volume  333.969
+_symmetry_cell_setting  triclinic
+_symmetry_space_group_name_H-M  "P 1"
+loop_
+    _space_group_symop_id
+    _space_group_symop_operation_xyz
+     1  x,y,z
+
+# ATOMIC COORDINATES AND DISPLACEMENT PARAMETERS
+loop_ 
+   _atom_site_label
+   _atom_site_type_symbol
+   _atom_site_fract_x
+   _atom_site_fract_y
+   _atom_site_fract_z
+   _atom_site_occupancy
+   _atom_site_adp_type
+   _atom_site_U_iso_or_equiv
+   _atom_site_site_symmetry_multiplicity
+Ce0    Ce   0.892(5)    1.0676(9)   0.7276(7)   1.0000     Uiso 0.0100     1   
+Ce1    Ce   0.897(6)    0.9222(11)  0.0130(6)   1.0000     Uiso 0.0100     1   
+Ce2    Ce   0.903(6)    0.4279(11)  0.5209(6)   1.0000     Uiso 0.0100     1   
+Ce3    Ce   0.897(6)    0.4288(12)  0.9379(5)   1.0000     Uiso 0.0100     1   
+Ce4    Ce   0.903(6)    0.9229(12)  0.4417(5)   1.0000     Uiso 0.0100     1   
+Ce5    Ce   0.905(4)    0.5634(8)   0.2286(8)   1.0000     Uiso 0.0100     1   
+Al6    Al   0.180(9)    0.940(6)    0.796(3)    1.0000     Uiso 0.0100     1   
+Al7    Al   0.367(29)   0.264(6)    0.3314(30)  1.0000     Uiso 0.0100     1   
+Al8    Al   0.375(18)   0.276(7)    0.100(3)    1.0000     Uiso 0.0100     1   
+Ga9    Ga   0.380(8)    0.3968(17)  0.7334(13)  1.0000     Uiso 0.0100     1   
+Ga10   Ga   0.355(7)    0.7720(25)  0.6023(12)  1.0000     Uiso 0.0100     1   
+Ga11   Ga   0.374(8)    0.8850(18)  0.2283(13)  1.0000     Uiso 0.0100     1   
+Ni12   Ni   0.380(13)   0.7424(29)  0.8226(14)  1.0000     Uiso 0.0100     1   
+Ni13   Ni   0.384(14)   0.6317(24)  0.0506(16)  1.0000     Uiso 0.0100     1   
+Ni14   Ni   0.395(14)   0.1323(27)  0.9064(15)  1.0000     Uiso 0.0100     1   
+Ni15   Ni   0.372(16)   0.1384(25)  0.5519(16)  1.0000     Uiso 0.0100     1   
+Ni16   Ni   0.916(9)    0.1485(29)  0.2304(19)  1.0000     Uiso 0.0100     1   
+Ni17   Ni   0.377(15)   0.6190(25)  0.4030(15)  1.0000     Uiso 0.0100     1   
+
+loop_  _atom_type_symbol _atom_type_number_in_cell
+  Al      3
+  Ce      6
+  Ga      3
+  Ni      6
+
+# Note that Z affects _cell_formula_sum and _weight
+_cell_formula_units_Z  1
+_chemical_formula_sum  "Al3 Ce6 Ga3 Ni6"
+_chemical_formula_weight  1483.03

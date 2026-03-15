@@ -1,1 +1,20 @@
-/data/
+# 字节码
+**/__pycache__/
+*.pyc
+
+# 训练输出与权重
+**/outputs/
+*.ckpt
+*.pt
+*.pth
+*.bak*
+
+# 日志与监控
+**/wandb/
+**/logs/
+*.log
+slurm_jobs/
+
+# 配置与环境
+.vscode/
+.idea/

@@ -9,7 +9,7 @@ import warnings
 import torch
 import sys
 sys.path.append('.')
-from pxrdgen.model.flow_shift_align import CSPFlow
+from pxrdgen.model.flow_shift_align import CSPFlow, CSPFlowRAG
 warnings.filterwarnings('ignore')
 
 
@@ -18,7 +18,13 @@ def load_model(model_path, label=1):
         cfg = hydra.compose(config_name='config')
         ckpt = list(sorted(model_path.glob('*.ckpt')))
         print(str(ckpt[label]))
-        model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
+
+        # Auto-detect model class from saved config
+        target = cfg.model.get('_target_', '')
+        if 'CSPFlowRAG' in target:
+            model = CSPFlowRAG.load_from_checkpoint(str(ckpt[label]), **cfg.model)
+        else:
+            model = CSPFlow.load_from_checkpoint(str(ckpt[label]), **cfg.model)
         model.eval()
         # test_dataset = hydra.utils.instantiate(cfg.data.datamodule.datasets.test, _recursive_=False)
         # testloader = DataLoader(test_dataset, shuffle=False, batch_size=256, num_workers=4)
