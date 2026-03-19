@@ -3,7 +3,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from typing import Any
+from typing import Any, Optional, Tuple, Dict
 import hydra
 import lightning as L
 from torch_scatter import scatter
@@ -11,6 +11,7 @@ from tqdm import tqdm
 from pxrdgen.model.diff_utils import lattice_params_to_matrix_torch
 from collections import OrderedDict
 from scipy.optimize import linear_sum_assignment
+from pathlib import Path
 
 
 class BaseModule(L.LightningModule):
@@ -467,6 +468,149 @@ class CSPFlow(BaseModule):
         return  traj_stack
 
 
+class PrefusionBlock(nn.Module):
+    """Cross-attention fusion of XRD query with retrieved structure embeddings.
+
+    Uses single-head attention (K is typically 3-5, multi-head splits would be
+    smaller than K and waste capacity). The gate is retrieval-aware: it sees
+    xrd_emb, the cross-attention delta, AND retrieval quality statistics
+    (top1 sim, mean sim, sim gap) so it can learn to suppress low-quality
+    retrievals. Sims are injected as attention bias so the model can leverage
+    FAISS similarity scores directly.
+
+    Interface:
+        fused, aux = block(xrd_emb, struc_embs, sims, mask=None)
+    """
+
+    def __init__(self, emb_dim: int = 256):
+        super().__init__()
+        # Separate LayerNorms for query and key/value streams
+        self.ln_q = nn.LayerNorm(emb_dim)
+        self.ln_kv = nn.LayerNorm(emb_dim)
+        self.ln_ffn = nn.LayerNorm(emb_dim)
+
+        # Manual single-head attention (to inject sims as logit bias)
+        self.q_proj = nn.Linear(emb_dim, emb_dim)
+        self.k_proj = nn.Linear(emb_dim, emb_dim)
+        self.v_proj = nn.Linear(emb_dim, emb_dim)
+        self.scale = emb_dim ** -0.5
+
+        # Learnable scale for sims bias
+        self.sim_scale = nn.Parameter(torch.tensor(1.0))
+
+        # FFN to refine the retrieval delta
+        self.ffn = nn.Sequential(
+            nn.Linear(emb_dim, emb_dim * 2),
+            nn.SiLU(),
+            nn.Linear(emb_dim * 2, emb_dim),
+        )
+
+        # Retrieval-aware gate
+        # Input: [xrd_emb, retrieval_delta, top1_sim, mean_sim, sim_gap, attn_entropy]
+        self.gate_proj = nn.Sequential(
+            nn.Linear(emb_dim * 2 + 4, emb_dim),
+            nn.SiLU(),
+            nn.Linear(emb_dim, 1),
+        )
+
+        # Conservative gate init: sigmoid(-1.4) ≈ 0.20
+        nn.init.constant_(self.gate_proj[-1].bias, -1.4)
+        nn.init.zeros_(self.gate_proj[-1].weight)
+
+    def forward(
+        self,
+        xrd_emb: torch.Tensor,
+        struc_embs: torch.Tensor,
+        sims: torch.Tensor,
+        mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, Dict]:
+        """
+        Args:
+            xrd_emb:    (B, D) encoded XRD
+            struc_embs: (B, K, D) retrieved structure embeddings
+            sims:       (B, K) cosine similarities from FAISS
+            mask:       (B, K) bool, True = invalid/padded slot (optional)
+
+        Returns:
+            fused: (B, D)
+            aux:   dict with attn_weights, gate, retrieval_stats
+        """
+        B, K, D = struc_embs.shape
+
+        # Manual attention with sims as logit bias
+        query = self.q_proj(self.ln_q(xrd_emb)).unsqueeze(1)  # (B, 1, D)
+        kv_normed = self.ln_kv(struc_embs)                     # (B, K, D)
+        key = self.k_proj(kv_normed)                            # (B, K, D)
+        val = self.v_proj(kv_normed)                            # (B, K, D)
+
+        # Attention logits + learnable sims bias
+        logits = (query @ key.transpose(-2, -1)) * self.scale  # (B, 1, K)
+        logits = logits + sims.unsqueeze(1) * self.sim_scale   # inject sims
+
+        # Mask invalid/padded slots
+        if mask is not None:
+            all_masked = mask.all(dim=-1, keepdim=True)           # (B, 1)
+            logits = logits.masked_fill(mask.unsqueeze(1), float('-inf'))
+
+        attn_weights = F.softmax(logits, dim=-1)                  # (B, 1, K)
+
+        # Guard against all-masked rows: softmax(-inf,...,-inf) = NaN
+        if mask is not None:
+            attn_weights = attn_weights.masked_fill(all_masked.unsqueeze(-1), 0.0)
+
+        attn_out = (attn_weights @ val).squeeze(1)                # (B, D)
+
+        # Attention entropy: -sum(w * log(w)), normalized by log(K)
+        # High entropy = uniform attention = low retrieval confidence
+        aw = attn_weights.squeeze(1)                               # (B, K)
+        log_aw = torch.log(aw.clamp(min=1e-8))
+        attn_entropy = -(aw * log_aw).sum(dim=-1, keepdim=True)   # (B, 1)
+        if K > 1:
+            attn_entropy = attn_entropy / math.log(K)              # normalize to [0, 1]
+
+        # Retrieval delta: attention output refined by FFN
+        retrieval_delta = attn_out + self.ffn(self.ln_ffn(attn_out))
+
+        # Mask-aware retrieval quality statistics
+        if mask is not None:
+            valid = ~mask                                          # (B, K)
+            valid_count = valid.sum(dim=-1, keepdim=True).clamp(min=1)
+            masked_sims = sims.masked_fill(mask, 0.0)
+            mean_sim = masked_sims.sum(dim=-1, keepdim=True) / valid_count
+            top1_sim = sims[:, 0:1].masked_fill(mask[:, 0:1], 0.0)
+            if K > 1:
+                sim_gap = (sims[:, 0:1] - sims[:, 1:2]) * valid[:, 1:2].float()
+            else:
+                sim_gap = torch.zeros_like(top1_sim)
+        else:
+            top1_sim = sims[:, 0:1]                                # (B, 1)
+            mean_sim = sims.mean(dim=-1, keepdim=True)             # (B, 1)
+            sim_gap = (top1_sim - sims[:, 1:2]) if K > 1 else torch.zeros_like(top1_sim)
+
+        # Retrieval-aware gate (includes attn_entropy)
+        gate_input = torch.cat([
+            xrd_emb, retrieval_delta, top1_sim, mean_sim, sim_gap, attn_entropy,
+        ], dim=-1)
+        gate = torch.sigmoid(self.gate_proj(gate_input))           # (B, 1)
+
+        # All-masked samples: force gate to 0 (pure xrd_emb passthrough)
+        if mask is not None:
+            gate = gate.masked_fill(all_masked, 0.0)
+
+        # fused = xrd_emb + gate * retrieval_delta
+        fused = xrd_emb + gate * retrieval_delta
+
+        aux = {
+            'attn_weights': aw,                            # (B, K)
+            'gate': gate.squeeze(-1),                      # (B,)
+            'top1_sim': top1_sim.squeeze(-1),              # (B,)
+            'mean_sim': mean_sim.squeeze(-1),              # (B,)
+            'sim_gap': sim_gap.squeeze(-1),                # (B,)
+            'attn_entropy': attn_entropy.squeeze(-1),      # (B,)
+        }
+        return fused, aux
+
+
 class CSPFlowRAG(CSPFlow):
     """CSPFlow with retrieval-augmented generation via pre-fusion."""
 
@@ -480,13 +624,21 @@ class CSPFlowRAG(CSPFlow):
             k=self.hparams.retrieval_k,
         )
 
-        # Pre-fusion MLP: concat(xrd_emb, retrieved_emb) -> fused_emb
+        # Pre-fusion: cross-attention over retrieved structure embeddings
         emb_dim = self.hparams.time_dim  # 256
-        self.retrieval_fusion = nn.Sequential(
-            nn.Linear(emb_dim * 2, emb_dim),
-            nn.SiLU(),
-            nn.Linear(emb_dim, emb_dim),
-        )
+        self.retrieval_fusion = PrefusionBlock(emb_dim=emb_dim)
+
+        # Oracle mode: load a separate retriever for GT embedding lookup
+        self._oracle_mode = self.hparams.get('oracle_mode', False)
+        if self._oracle_mode:
+            oracle_db = self.hparams.get('oracle_db_path', self.hparams.retrieval_db_path)
+            self._oracle_retriever = XRDRetriever(db_path=oracle_db, k=1)
+            print(f"[ORACLE MODE] GT embeddings from: {oracle_db}")
+
+        # Precomputed retrieval cache (skip FAISS during training)
+        cache_path = self.hparams.get('retrieval_cache_path', None)
+        if cache_path and Path(cache_path).exists():
+            self.retriever.load_cache(cache_path)
 
     def _encode_and_fuse(self, batch, exclude=True):
         """Encode XRD, retrieve, and fuse into a single conditioning vector."""
@@ -495,8 +647,15 @@ class CSPFlowRAG(CSPFlow):
             encoded_xrd = self.xrd_encoder(batch.xrd_array)
             encoded_xrd = F.normalize(encoded_xrd, dim=-1)
 
-        # Retrieval
-        if exclude and hasattr(batch, 'mp_id'):
+        # Oracle mode: use GT structure embedding instead of FAISS retrieval
+        if self._oracle_mode and not self.training:
+            assert hasattr(batch, 'mp_id'), "Oracle mode requires batch.mp_id"
+            struc_embs, sims = self._oracle_retriever.lookup_by_mp_ids(batch.mp_id)
+        elif self.retriever._cache is not None and hasattr(batch, 'mp_id'):
+            # Precomputed cache: skip FAISS entirely
+            struc_embs, sims = self.retriever.lookup_cache(batch.mp_id)
+        elif exclude and hasattr(batch, 'mp_id'):
+            # Normal retrieval with self-exclusion (training)
             mp_ids = batch.mp_id
             struc_embs, sims, _ = self.retriever.retrieve_with_exclusion(
                 encoded_xrd, mp_ids
@@ -508,23 +667,14 @@ class CSPFlowRAG(CSPFlow):
         struc_embs = struc_embs.to(self.device)
         sims = sims.to(self.device)
 
-        # Aggregate Top-K: temperature-scaled similarity weighting
-        # struc_embs: (B, K, D), sims: (B, K)
-        tau = self.hparams.retrieval_temperature
-        weights = F.softmax(sims / tau, dim=-1).unsqueeze(-1)  # (B, K, 1)
-        retrieved_emb = (struc_embs * weights).sum(dim=1)  # (B, D)
-
-        # Pre-fusion
-        fused = self.retrieval_fusion(
-            torch.cat([encoded_xrd, retrieved_emb], dim=-1)
-        )
-
-        # Log metrics for monitoring
+        # Cross-attention fusion: xrd attends directly to K retrieved embeddings
+        fused, aux = self.retrieval_fusion(encoded_xrd, struc_embs, sims)
         if self.training:
-            cos_sim = F.cosine_similarity(encoded_xrd, retrieved_emb, dim=-1)
-            self.log('top1_sim', sims[:, 0].mean(), prog_bar=True)
-            self.log('top1_weight', weights[:, 0, 0].mean(), prog_bar=True)
-            self.log('xrd_ret_cos', cos_sim.mean())
+            self.log('top1_sim', aux['top1_sim'].mean(), prog_bar=True)
+            self.log('fusion_gate', aux['gate'].mean(), prog_bar=True)
+            self.log('mean_sim', aux['mean_sim'].mean())
+            self.log('sim_gap', aux['sim_gap'].mean())
+            self.log('attn_entropy', aux['attn_entropy'].mean())
 
         return fused
 

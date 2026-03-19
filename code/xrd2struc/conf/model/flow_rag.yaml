@@ -32,3 +32,8 @@ decoder:
 retrieval_db_path: ${workpath}/retrieval_db/train
 retrieval_k: 3
 retrieval_temperature: 0.02
+retrieval_cache_path: ${workpath}/retrieval_db/train/cache_k3.pt
+
+# Oracle mode (evaluation-only): use GT structure embeddings instead of FAISS retrieval
+oracle_mode: false
+oracle_db_path: ${workpath}/retrieval_db/test

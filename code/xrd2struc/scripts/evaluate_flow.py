@@ -14,7 +14,7 @@ import time
 warnings.filterwarnings('ignore')
 
 
-def load_model(model_path, load_data = False, label=1):
+def load_model(model_path, load_data = False, label=1, oracle=False):
     # Load config directly, bypassing hydra runtime to avoid ${now:...} interpolation errors
     cfg = OmegaConf.load(model_path / '.hydra' / 'config.yaml')
     workpath = os.environ.get('PXRDGEN_WORKPATH', str(model_path))
@@ -26,6 +26,13 @@ def load_model(model_path, load_data = False, label=1):
 
     # Resolve model config (only depends on workpath, not ${now:...})
     model_cfg = OmegaConf.to_container(cfg.model, resolve=True)
+
+    # Oracle mode: override model config
+    if oracle:
+        model_cfg['oracle_mode'] = True
+        model_cfg['oracle_db_path'] = str(Path(workpath) / 'retrieval_db' / 'test')
+        print("[ORACLE MODE] Enabled — using GT structure embeddings for evaluation")
+
     target = model_cfg.get('_target_', '')
     if 'CSPFlowRAG' in target:
         model = CSPFlowRAG.load_from_checkpoint(str(ckpt[label]), **model_cfg)
@@ -105,12 +112,14 @@ def main(args):
     model_path = Path(args.model_path)
 
     ###### label=1 -- last_one.ckpt --ckpt0_?.pt
-    diff_model, test_loader = load_model(model_path, load_data=True, label=args.label)
+    diff_model, test_loader = load_model(model_path, load_data=True, label=args.label, oracle=args.oracle)
     (frac_coords, atom_types, lattices, lengths, angles, num_atoms, input_data_batch) = flow(test_loader, diff_model, num_eval)
+
+    oracle_tag = '_oracle' if args.oracle else ''
     if args.label == -1:
-        save_name = 'last_sample%s_%s.pt'%(str(num_eval), str(args.order))                                                        ######last_one.ckpt
+        save_name = 'last_sample%s%s_%s.pt'%(str(num_eval), oracle_tag, str(args.order))                                                        ######last_one.ckpt
     else:
-        save_name = 'best_sample%s_%s.pt'%(str(num_eval), str(args.order))                                                        ######best_one.ckpt
+        save_name = 'best_sample%s%s_%s.pt'%(str(num_eval), oracle_tag, str(args.order))                                                        ######best_one.ckpt
     
     torch.save({
             'input_data_batch': input_data_batch,
@@ -131,5 +140,7 @@ if __name__ == '__main__':
     parser.add_argument('--num_evals', default=1, type=int)
     parser.add_argument('--label', default=1, type=int)
     parser.add_argument('--order', default=0, type=int)
+    parser.add_argument('--oracle', action='store_true',
+                        help='GT-embedding oracle mode (upper-bound test)')
     args = parser.parse_args()
     main(args)

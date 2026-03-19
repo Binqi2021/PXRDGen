@@ -8,6 +8,17 @@
 *.pt
 *.pth
 *.bak*
+**/pxrd_comparison/
+**/rag_comparison/
+**/retrieval_analysis/
+**/rag_comparison_grids/
+**/rag_comparison_png/
+*.png
+*.cif
+
+
+
+
 
 # 日志与监控
 **/wandb/

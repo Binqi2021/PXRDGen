@@ -1,0 +1,10 @@
+_target_: pxrdgen.model.regressor.CellRegressor
+
+encoder_xrd:
+  _target_: pxrdgen.model.encoder_xrd.xrd_encoder_CNN
+
+ckpt_path: ${workpath}/pre_ckpt/
+encoder_xrd_ckpt: CL_CNN_0_05.ckpt
+encoder_xrd_fix: true
+
+latent_dim: 256

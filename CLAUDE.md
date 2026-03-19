@@ -65,7 +65,7 @@ Append these overrides to any training command to run a minimal sanity check:
 ```
 optim.max_epochs=1 data.datamodule.batch_size=2 data.datamodule.num_workers=0 \
 +logging.pl_trainer.limit_train_batches=1 +logging.pl_trainer.limit_val_batches=1 \
-+logging.pl_trainer.limit_test_batches=1 +logging.pl_trainer.num_sanity_val_steps=0
++logging.pl_trainer.limit_test_batches=1 ++logging.pl_trainer.num_sanity_val_steps=0
 ```
 
 ### Evaluation & Sampling (xrd2struc)
@@ -124,3 +124,94 @@ All components use `_target_` for Hydra instantiation. Outputs go to `${workpath
 - `HYDRA_FULL_ERROR=1`: Show full Hydra error tracebacks
 - `GSASII_HOME`: Path to GSAS-II installation (needed for xrd2cell evaluation)
 - `MPLCONFIGDIR`: Matplotlib config dir (set to `/tmp/mpl` on clusters)
+
+## Cluster Rules (Jiagengyun HPC)
+
+**Login node is for lightweight operations only:**
+- `sbatch` / `squeue` / `scancel`
+- Editing scripts and config files
+- `scp` / `rsync` file transfers
+- Viewing logs
+
+**Never run resource-intensive tasks on the login node**, including:
+- Python / R / MATLAB / Jupyter
+- AI training or inference
+- `make -j`, `cmake`, large compilations
+- Batch data processing
+- `parallel`, `xargs -P`, multi-threaded/multi-process tasks
+- Starting databases, web servers, VS Code Server, RStudio Server
+
+**Before suggesting any command**, check whether it violates the login-node-only-for-lightweight-ops rule. If there is any risk, warn tianqi and rewrite it as a compute-node solution:
+- Use `sbatch` to submit batch jobs
+- Use `srun` to request an interactive compute node
+
+Examples:
+```bash
+# Interactive GPU session
+srun -p gpu --gres=gpu:1 --pty bash
+
+# Interactive CPU session for compilation
+srun -p cpu -c 16 make -j16
+```
+
+### SLURM Job Submission Rules
+
+**Account**: Always use `-A ai4ecaig` when submitting jobs. The `ai4ecintern` account has `GrpSubmitJobs=0` and will reject all submissions.
+```bash
+sbatch -A ai4ecaig <script.sh>
+```
+
+**Interactive sessions may be unavailable** — the cluster sometimes disables `srun --pty`. Default to writing `sbatch` scripts instead of suggesting interactive sessions.
+
+**Choose the right partition for the task** — GPU resources are expensive and limited. Before writing a sbatch script, assess whether the task actually needs a GPU:
+- **Use `-p gpu --gres=gpu:1`** only for: training, inference, evaluation, sampling, or any code that calls CUDA/PyTorch on tensors
+- **Use `-p cpu`** for: plotting, visualization, data preprocessing, CIF file conversion, metric computation on CPU tensors, building retrieval databases, or any script that does not require GPU
+- When in doubt, check if the script imports `torch.cuda` or uses `.to(device)` / `.cuda()`. If not, submit to CPU partition.
+
+**File organization** — do not scatter scripts and logs across module directories:
+- SLURM job scripts (`.sh`) go in: `/public/home/huangtianqi/res/PXRDGen/slurm_jobs/`
+- SLURM log/err files go in: `/public/home/huangtianqi/res/PXRDGen/logs/`
+- In sbatch scripts, set `-o` and `-e` to the `logs/` directory:
+  ```
+  #SBATCH -o /public/home/huangtianqi/res/PXRDGen/logs/<name>_%j.log
+  #SBATCH -e /public/home/huangtianqi/res/PXRDGen/logs/<name>_%j.err
+  ```
+
+**SLURM script template** — every sbatch script must include:
+```bash
+#!/bin/bash
+#SBATCH -J <job_name>
+#SBATCH -p gpu
+#SBATCH --gres=gpu:1
+#SBATCH -N 1
+#SBATCH -n 1
+#SBATCH -o /public/home/huangtianqi/res/PXRDGen/logs/<job_name>_%j.log
+#SBATCH -e /public/home/huangtianqi/res/PXRDGen/logs/<job_name>_%j.err
+
+# Conda init (required — sbatch does not source .bashrc)
+source /public/software/anaconda/anaconda3-2022.5/etc/profile.d/conda.sh
+conda activate pxrdgen-cu118
+
+cd /public/home/huangtianqi/res/PXRDGen/code/xrd2struc
+export PXRDGEN_WORKPATH=$PWD
+export HYDRA_FULL_ERROR=1
+export MPLCONFIGDIR=/tmp/mpl
+```
+
+**Conda environment**: The project uses `pxrdgen-cu118` (Python 3.9). This means:
+- No `X | None` union syntax — use `Optional[X]` from `typing`
+- No `tuple[X, Y]` lowercase — use `Tuple[X, Y]` from `typing`
+- No `dict[K, V]` lowercase — use `Dict[K, V]` from `typing`
+
+### Hydra Override Syntax
+
+- `+key=value` — append a NEW key (fails if key already exists)
+- `++key=value` — append or override (safe for keys that may or may not exist)
+- `key=value` — override an existing key
+
+The `num_sanity_val_steps` key exists in `conf/logging/default.yaml`, so always use `++logging.pl_trainer.num_sanity_val_steps=0` (double plus).
+
+### Data Paths
+
+- Default config path `/data/mp20` is for Docker only
+- On this cluster, use absolute path: `data.file_path=/public/home/huangtianqi/res/PXRDGen/data/mp20`

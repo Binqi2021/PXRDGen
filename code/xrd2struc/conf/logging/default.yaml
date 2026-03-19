@@ -5,17 +5,17 @@ lr_monitor:
 early_stopping:
   monitor: 'val_loss'
   mode: 'min'
-  patience: 10
+  patience: 100
   verbose: True
 
 model_checkpoints:
   dirpath:  ${workpath}/outputs/${now:%Y-%m-%d}/${expname}
   monitor: 'val_loss'
   mode: 'min'
-  save_top_k: 1
+  save_top_k: 5
   verbose: False
   save_last: False
-  every_n_epochs: 50
+  every_n_epochs: 10
 
 reproducibility:
   determine: True

@@ -35,6 +35,33 @@ class XRDRetriever:
         D = self.metadata['embedding_dim']
         print(f"Retriever loaded: {self.db_path} ({N} samples, dim={D}, k={k})")
 
+        # Lazy-built index for oracle lookups
+        self._mp_id_to_idx = None
+
+        # Precomputed retrieval cache (loaded on demand)
+        self._cache = None
+
+    def load_cache(self, cache_path):
+        """Load precomputed retrieval cache to skip FAISS at training time."""
+        self._cache = torch.load(cache_path, map_location='cpu')
+        print(f"Retrieval cache loaded: {cache_path} "
+              f"({len(self._cache['mp_id_to_idx'])} entries, k={self._cache['k']})")
+
+    def lookup_cache(self, mp_ids):
+        """Look up precomputed retrieval results by mp_id.
+
+        Args:
+            mp_ids: list of str, length B
+        Returns:
+            struc_embs: (B, K, D) tensor
+            sims: (B, K) tensor
+        """
+        indices = [self._cache['mp_id_to_idx'][mp] for mp in mp_ids]
+        return (
+            self._cache['struc_embs'][indices],
+            self._cache['sims'][indices],
+        )
+
     def retrieve(self, query_embedding):
         """
         Retrieve Top-K nearest structures.
@@ -102,4 +129,31 @@ class XRDRetriever:
             torch.from_numpy(struc_embs).float(),
             torch.from_numpy(filtered_distances).float(),
             torch.from_numpy(filtered_indices).long(),
+        )
+
+    def lookup_by_mp_ids(self, mp_ids):
+        """Look up GT structure embeddings by mp_id (for oracle mode).
+
+        Args:
+            mp_ids: list of str, length B
+        Returns:
+            struc_embs: (B, 1, D) tensor — GT embeddings as K=1
+            sims: (B, 1) tensor — all ones (perfect match)
+        """
+        if self._mp_id_to_idx is None:
+            self._mp_id_to_idx = {mp: i for i, mp in enumerate(self.mp_ids)}
+
+        indices = []
+        for mp in mp_ids:
+            if mp not in self._mp_id_to_idx:
+                raise KeyError(
+                    f"[ORACLE] mp_id '{mp}' not found in DB at {self.db_path}. "
+                    f"DB has {len(self._mp_id_to_idx)} entries."
+                )
+            indices.append(self._mp_id_to_idx[mp])
+
+        embs = self.struc_embeddings[indices]  # (B, D)
+        return (
+            torch.from_numpy(embs).float().unsqueeze(1),  # (B, 1, D)
+            torch.ones(len(mp_ids), 1),                     # (B, 1)
         )
