@@ -3,6 +3,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from pathlib import Path
 from typing import Any, Optional, Tuple, Dict
 import hydra
 import lightning as L
@@ -11,7 +12,6 @@ from tqdm import tqdm
 from pxrdgen.model.diff_utils import lattice_params_to_matrix_torch
 from collections import OrderedDict
 from scipy.optimize import linear_sum_assignment
-from pathlib import Path
 
 
 class BaseModule(L.LightningModule):
@@ -268,7 +268,7 @@ class CSPFlow(BaseModule):
 
 
     @torch.no_grad()
-    def sample_given_inital_cell(self, batch, initial_cell, step_lr = 5, infer_timesteps=200):
+    def sample_given_initial_cell(self, batch, initial_cell, step_lr = 5, infer_timesteps=200):
 
 
         batch_size = batch.num_graphs
@@ -337,6 +337,9 @@ class CSPFlow(BaseModule):
         return tar
         # return tar, traj_stack
 
+    # Backward-compatible alias for the typo used in external scripts
+    sample_given_inital_cell = sample_given_initial_cell
+
     def training_step(self, batch: Any, batch_idx: int) -> torch.Tensor:
 
         output_dict = self(batch)
@@ -353,6 +356,7 @@ class CSPFlow(BaseModule):
             on_step=True,
             on_epoch=True,
             prog_bar=True,
+            sync_dist=True,
         )
 
         if loss.isnan():
@@ -371,6 +375,7 @@ class CSPFlow(BaseModule):
             on_step=False,
             on_epoch=True,
             prog_bar=True,
+            sync_dist=True,
         )
         return loss
 
@@ -382,6 +387,7 @@ class CSPFlow(BaseModule):
 
         self.log_dict(
             log_dict,
+            sync_dist=True,
         )
         return loss
 
@@ -469,53 +475,28 @@ class CSPFlow(BaseModule):
 
 
 class PrefusionBlock(nn.Module):
-    """Cross-attention fusion of XRD query with retrieved structure embeddings.
+    """Minimal top-1 retrieval fusion.
 
-    Uses single-head attention (K is typically 3-5, multi-head splits would be
-    smaller than K and waste capacity). The gate is retrieval-aware: it sees
-    xrd_emb, the cross-attention delta, AND retrieval quality statistics
-    (top1 sim, mean sim, sim gap) so it can learn to suppress low-quality
-    retrievals. Sims are injected as attention bias so the model can leverage
-    FAISS similarity scores directly.
-
-    Interface:
-        fused, aux = block(xrd_emb, struc_embs, sims, mask=None)
+    This mirrors OracleCleanFusion but uses the first valid retrieved item
+    instead of oracle GT structure embeddings.
     """
 
     def __init__(self, emb_dim: int = 256):
         super().__init__()
-        # Separate LayerNorms for query and key/value streams
-        self.ln_q = nn.LayerNorm(emb_dim)
-        self.ln_kv = nn.LayerNorm(emb_dim)
-        self.ln_ffn = nn.LayerNorm(emb_dim)
-
-        # Manual single-head attention (to inject sims as logit bias)
-        self.q_proj = nn.Linear(emb_dim, emb_dim)
-        self.k_proj = nn.Linear(emb_dim, emb_dim)
-        self.v_proj = nn.Linear(emb_dim, emb_dim)
-        self.scale = emb_dim ** -0.5
-
-        # Learnable scale for sims bias
-        self.sim_scale = nn.Parameter(torch.tensor(1.0))
-
-        # FFN to refine the retrieval delta
-        self.ffn = nn.Sequential(
+        self.residual = True
+        self.ln_ret = nn.LayerNorm(emb_dim)
+        self.proj = nn.Sequential(
             nn.Linear(emb_dim, emb_dim * 2),
             nn.SiLU(),
             nn.Linear(emb_dim * 2, emb_dim),
         )
 
-        # Retrieval-aware gate
-        # Input: [xrd_emb, retrieval_delta, top1_sim, mean_sim, sim_gap, attn_entropy]
-        self.gate_proj = nn.Sequential(
-            nn.Linear(emb_dim * 2 + 4, emb_dim),
-            nn.SiLU(),
-            nn.Linear(emb_dim, 1),
-        )
-
-        # Conservative gate init: sigmoid(-1.4) ≈ 0.20
-        nn.init.constant_(self.gate_proj[-1].bias, -1.4)
-        nn.init.zeros_(self.gate_proj[-1].weight)
+    @staticmethod
+    def _first_valid_indices(mask: Optional[torch.Tensor], k: int, device: torch.device) -> torch.Tensor:
+        if mask is None:
+            return torch.zeros((1,), dtype=torch.long, device=device)
+        valid = ~mask
+        return valid.float().argmax(dim=-1)
 
     def forward(
         self,
@@ -533,80 +514,129 @@ class PrefusionBlock(nn.Module):
 
         Returns:
             fused: (B, D)
-            aux:   dict with attn_weights, gate, retrieval_stats
+            aux:   dict with diagnostics
         """
-        B, K, D = struc_embs.shape
+        bsz, k, _ = struc_embs.shape
+        all_masked = mask.all(dim=-1) if mask is not None else torch.zeros(
+            bsz, dtype=torch.bool, device=xrd_emb.device
+        )
 
-        # Manual attention with sims as logit bias
-        query = self.q_proj(self.ln_q(xrd_emb)).unsqueeze(1)  # (B, 1, D)
-        kv_normed = self.ln_kv(struc_embs)                     # (B, K, D)
-        key = self.k_proj(kv_normed)                            # (B, K, D)
-        val = self.v_proj(kv_normed)                            # (B, K, D)
-
-        # Attention logits + learnable sims bias
-        logits = (query @ key.transpose(-2, -1)) * self.scale  # (B, 1, K)
-        logits = logits + sims.unsqueeze(1) * self.sim_scale   # inject sims
-
-        # Mask invalid/padded slots
-        if mask is not None:
-            all_masked = mask.all(dim=-1, keepdim=True)           # (B, 1)
-            logits = logits.masked_fill(mask.unsqueeze(1), float('-inf'))
-
-        attn_weights = F.softmax(logits, dim=-1)                  # (B, 1, K)
-
-        # Guard against all-masked rows: softmax(-inf,...,-inf) = NaN
-        if mask is not None:
-            attn_weights = attn_weights.masked_fill(all_masked.unsqueeze(-1), 0.0)
-
-        attn_out = (attn_weights @ val).squeeze(1)                # (B, D)
-
-        # Attention entropy: -sum(w * log(w)), normalized by log(K)
-        # High entropy = uniform attention = low retrieval confidence
-        aw = attn_weights.squeeze(1)                               # (B, K)
-        log_aw = torch.log(aw.clamp(min=1e-8))
-        attn_entropy = -(aw * log_aw).sum(dim=-1, keepdim=True)   # (B, 1)
-        if K > 1:
-            attn_entropy = attn_entropy / math.log(K)              # normalize to [0, 1]
-
-        # Retrieval delta: attention output refined by FFN
-        retrieval_delta = attn_out + self.ffn(self.ln_ffn(attn_out))
-
-        # Mask-aware retrieval quality statistics
-        if mask is not None:
-            valid = ~mask                                          # (B, K)
-            valid_count = valid.sum(dim=-1, keepdim=True).clamp(min=1)
-            masked_sims = sims.masked_fill(mask, 0.0)
-            mean_sim = masked_sims.sum(dim=-1, keepdim=True) / valid_count
-            top1_sim = sims[:, 0:1].masked_fill(mask[:, 0:1], 0.0)
-            if K > 1:
-                sim_gap = (sims[:, 0:1] - sims[:, 1:2]) * valid[:, 1:2].float()
-            else:
-                sim_gap = torch.zeros_like(top1_sim)
+        if k == 1:
+            picked = struc_embs[:, 0, :]
+            picked_idx = torch.zeros((bsz,), dtype=torch.long, device=xrd_emb.device)
         else:
-            top1_sim = sims[:, 0:1]                                # (B, 1)
-            mean_sim = sims.mean(dim=-1, keepdim=True)             # (B, 1)
-            sim_gap = (top1_sim - sims[:, 1:2]) if K > 1 else torch.zeros_like(top1_sim)
+            if mask is None:
+                picked_idx = torch.zeros((bsz,), dtype=torch.long, device=xrd_emb.device)
+            else:
+                picked_idx = self._first_valid_indices(mask, k, xrd_emb.device)
+            picked = struc_embs[torch.arange(bsz, device=xrd_emb.device), picked_idx]
 
-        # Retrieval-aware gate (includes attn_entropy)
-        gate_input = torch.cat([
-            xrd_emb, retrieval_delta, top1_sim, mean_sim, sim_gap, attn_entropy,
-        ], dim=-1)
-        gate = torch.sigmoid(self.gate_proj(gate_input))           # (B, 1)
+        picked = picked.masked_fill(all_masked.unsqueeze(-1), 0.0)
+        retrieval_delta = self.proj(self.ln_ret(picked))
 
-        # All-masked samples: force gate to 0 (pure xrd_emb passthrough)
+        fused = xrd_emb + retrieval_delta
+        fused_shift = retrieval_delta.norm(dim=-1)
+        fused = torch.where(all_masked.unsqueeze(-1), xrd_emb, fused)
+
         if mask is not None:
-            gate = gate.masked_fill(all_masked, 0.0)
-
-        # fused = xrd_emb + gate * retrieval_delta
-        fused = xrd_emb + gate * retrieval_delta
+            masked_sims = sims.masked_fill(mask, float('-inf'))
+            top1_sim = masked_sims.max(dim=-1, keepdim=True).values.masked_fill(all_masked.unsqueeze(-1), 0.0)
+        else:
+            top1_sim = sims.max(dim=-1, keepdim=True).values
 
         aux = {
-            'attn_weights': aw,                            # (B, K)
-            'gate': gate.squeeze(-1),                      # (B,)
-            'top1_sim': top1_sim.squeeze(-1),              # (B,)
-            'mean_sim': mean_sim.squeeze(-1),              # (B,)
-            'sim_gap': sim_gap.squeeze(-1),                # (B,)
-            'attn_entropy': attn_entropy.squeeze(-1),      # (B,)
+            'top1_sim': top1_sim.squeeze(-1),
+            'fused_shift_norm': fused_shift,
+        }
+        return fused, aux
+
+
+class OracleCleanFusion(nn.Module):
+    """Minimal oracle fusion for clean upper-bound testing.
+
+    This block intentionally removes retrieval-quality gating and uses only
+    GT structure embedding injection.
+    """
+
+    def __init__(
+        self,
+        emb_dim: int = 256,
+        residual: bool = True,
+        learn_alpha: bool = False,
+    ) -> None:
+        super().__init__()
+        self.residual = residual
+        self.ln_ret = nn.LayerNorm(emb_dim)
+        self.proj = nn.Sequential(
+            nn.Linear(emb_dim, emb_dim),
+            nn.SiLU(),
+            nn.Linear(emb_dim, emb_dim),
+        )
+
+        if learn_alpha:
+            self.alpha = nn.Parameter(torch.tensor(0.0))
+        else:
+            self.register_parameter('alpha', None)
+
+    @staticmethod
+    def _first_valid_indices(mask: Optional[torch.Tensor], k: int, device: torch.device) -> torch.Tensor:
+        if mask is None:
+            return torch.zeros((1,), dtype=torch.long, device=device)  # caller expands
+        valid = ~mask
+        return valid.float().argmax(dim=-1)
+
+    def forward(
+        self,
+        xrd_emb: torch.Tensor,
+        struc_embs: torch.Tensor,
+        sims: torch.Tensor,
+        mask: Optional[torch.Tensor] = None,
+    ) -> Tuple[torch.Tensor, Dict]:
+        bsz, k, dim = struc_embs.shape
+        all_masked = mask.all(dim=-1) if mask is not None else torch.zeros(
+            bsz, dtype=torch.bool, device=xrd_emb.device
+        )
+
+        # Clean oracle should use K=1; if K>1 appears, pick first valid slot.
+        if k == 1:
+            picked = struc_embs[:, 0, :]
+            picked_idx = torch.zeros((bsz,), dtype=torch.long, device=xrd_emb.device)
+        else:
+            if mask is None:
+                picked_idx = torch.zeros((bsz,), dtype=torch.long, device=xrd_emb.device)
+            else:
+                picked_idx = self._first_valid_indices(mask, k, xrd_emb.device)
+            picked = struc_embs[torch.arange(bsz, device=xrd_emb.device), picked_idx]
+
+        picked = picked.masked_fill(all_masked.unsqueeze(-1), 0.0)
+
+        retrieval_delta = self.proj(self.ln_ret(picked))
+        scale = F.softplus(self.alpha) if self.alpha is not None else torch.tensor(
+            1.0, device=xrd_emb.device
+        )
+        gate = torch.ones((bsz, 1), device=xrd_emb.device).masked_fill(all_masked.unsqueeze(-1), 0.0)
+
+        if self.residual:
+            fused = xrd_emb + scale * retrieval_delta
+            fused_shift = (scale * retrieval_delta).norm(dim=-1)
+        else:
+            fused = scale * retrieval_delta
+            fused_shift = fused.norm(dim=-1)
+        if self.residual:
+            fused = torch.where(all_masked.unsqueeze(-1), xrd_emb, fused)
+        else:
+            fused = fused.masked_fill(all_masked.unsqueeze(-1), 0.0)
+
+        # Diagnostics kept for logging compatibility.
+        if mask is not None:
+            masked_sims = sims.masked_fill(mask, float('-inf'))
+            top1_sim = masked_sims.max(dim=-1, keepdim=True).values.masked_fill(all_masked.unsqueeze(-1), 0.0)
+        else:
+            top1_sim = sims.max(dim=-1, keepdim=True).values
+
+        aux = {
+            'top1_sim': top1_sim.squeeze(-1),
+            'fused_shift_norm': fused_shift,
         }
         return fused, aux
 
@@ -617,65 +647,199 @@ class CSPFlowRAG(CSPFlow):
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
 
-        # Retriever (loaded from pre-built FAISS database)
+        emb_dim = self.hparams.time_dim  # 256
+        self._init_retriever()
+        self._init_fusion_blocks(emb_dim)
+        self._init_oracle_config()
+
+    def _init_retriever(self):
+        """Build FAISS retriever from pre-built database."""
         from pxrdgen.retrieval.retriever import XRDRetriever
+
+        self._retriever_cls = XRDRetriever
         self.retriever = XRDRetriever(
             db_path=self.hparams.retrieval_db_path,
             k=self.hparams.retrieval_k,
         )
+        self._train_retrieval_cache_enabled = False
+        self._train_retrieval_cache_path = self.hparams.get('retrieval_cache_path', None)
 
-        # Pre-fusion: cross-attention over retrieved structure embeddings
-        emb_dim = self.hparams.time_dim  # 256
+        if self._train_retrieval_cache_path:
+            cache_path = Path(str(self._train_retrieval_cache_path)).expanduser()
+            if not cache_path.is_file():
+                raise FileNotFoundError(
+                    f"retrieval_cache_path does not exist: {cache_path}"
+                )
+            self.retriever.load_cache(cache_path)
+            self._train_retrieval_cache_enabled = True
+            print(f"[RAG CACHE] enabled for train self-exclusion: {cache_path}")
+
+    def _init_fusion_blocks(self, emb_dim: int):
+        """Init fusion variants."""
         self.retrieval_fusion = PrefusionBlock(emb_dim=emb_dim)
 
-        # Oracle mode: load a separate retriever for GT embedding lookup
-        self._oracle_mode = self.hparams.get('oracle_mode', False)
-        if self._oracle_mode:
-            oracle_db = self.hparams.get('oracle_db_path', self.hparams.retrieval_db_path)
-            self._oracle_retriever = XRDRetriever(db_path=oracle_db, k=1)
-            print(f"[ORACLE MODE] GT embeddings from: {oracle_db}")
+        self._oracle_clean_fusion = bool(self.hparams.get('oracle_clean_fusion', False))
+        self._oracle_clean_force_k1 = bool(self.hparams.get('oracle_clean_force_k1', True))
+        self.oracle_clean_fusion = None
+        if self._oracle_clean_fusion:
+            self.oracle_clean_fusion = OracleCleanFusion(
+                emb_dim=emb_dim,
+                residual=bool(self.hparams.get('oracle_clean_residual', True)),
+                learn_alpha=bool(self.hparams.get('oracle_clean_learn_alpha', False)),
+            )
 
-        # Precomputed retrieval cache (skip FAISS during training)
-        cache_path = self.hparams.get('retrieval_cache_path', None)
-        if cache_path and Path(cache_path).exists():
-            self.retriever.load_cache(cache_path)
+    def _init_oracle_config(self):
+        """Init oracle stage switches and per-stage GT retrieval DB paths."""
+        self._oracle_repeat_gt = bool(self.hparams.get('oracle_repeat_gt', True))
 
-    def _encode_and_fuse(self, batch, exclude=True):
-        """Encode XRD, retrieve, and fuse into a single conditioning vector."""
-        # Frozen encoder: block gradient to preserve CL alignment with FAISS index
+        retrieval_root = Path(str(self.hparams.retrieval_db_path)).expanduser().parent
+        self._oracle_db_paths = {
+            'train': str(self.hparams.get('oracle_train_db_path', self.hparams.retrieval_db_path)),
+            'valid': str(self.hparams.get('oracle_valid_db_path', retrieval_root / 'valid')),
+            'test': str(self.hparams.get('oracle_test_db_path', retrieval_root / 'test')),
+        }
+        self._oracle_retrievers = {}
+
+        enabled_stages = [
+            stage for stage in ('train', 'valid', 'test')
+            if self._oracle_enabled_for_stage(stage)
+        ]
+        if enabled_stages:
+            print(f"[ORACLE MODE] enabled stages: {', '.join(enabled_stages)}")
+            print(f"[ORACLE MODE] repeat GT to top-k: {self._oracle_repeat_gt}")
+            if self._oracle_clean_fusion:
+                print("[ORACLE CLEAN] enabled: disable gate-based fusion for oracle stages")
+                if self._oracle_clean_force_k1:
+                    print("[ORACLE CLEAN] forcing oracle retrieval to k=1")
+
+    def _current_retrieval_stage(self):
+        if self.training:
+            return 'train'
+
+        # Lightning's `trainer` property raises when the module is detached.
+        # Evaluation scripts often load checkpoints directly and call model.eval().
+        trainer = self.__dict__.get('_trainer', None)
+        if trainer is not None:
+            if getattr(trainer, 'sanity_checking', False) or getattr(trainer, 'validating', False):
+                return 'valid'
+            if getattr(trainer, 'testing', False) or getattr(trainer, 'predicting', False):
+                return 'test'
+
+        # Standalone sampling/evaluation scripts default to test-time behavior.
+        return 'test'
+
+    def _oracle_enabled_for_stage(self, stage):
+        if stage == 'train':
+            return bool(self.hparams.get('oracle_train_mode', False))
+        if stage == 'valid':
+            return bool(self.hparams.get('oracle_valid_mode', False))
+        if stage == 'test':
+            return bool(self.hparams.get('oracle_test_mode', False))
+        raise KeyError(f"Unknown retrieval stage: {stage}")
+
+    def _get_oracle_retriever(self, stage):
+        if stage not in self._oracle_db_paths:
+            raise KeyError(f"Unknown retrieval stage: {stage}")
+
+        if stage not in self._oracle_retrievers:
+            db_path = self._oracle_db_paths[stage]
+            retriever_k = self._oracle_retrieval_k()
+            self._oracle_retrievers[stage] = self._retriever_cls(
+                db_path=db_path,
+                k=retriever_k,
+            )
+            print(f"[ORACLE MODE] GT embeddings for {stage}: {db_path}")
+        return self._oracle_retrievers[stage]
+
+    def _encode_retrieval_query(self, xrd_array):
+        """Frozen retrieval query encoder in CL-aligned space."""
         with torch.no_grad():
-            encoded_xrd = self.xrd_encoder(batch.xrd_array)
+            encoded_xrd = self.xrd_encoder(xrd_array)
             encoded_xrd = F.normalize(encoded_xrd, dim=-1)
+        return encoded_xrd
 
-        # Oracle mode: use GT structure embedding instead of FAISS retrieval
-        if self._oracle_mode and not self.training:
+    def _oracle_retrieval_k(self):
+        """Top-k used by oracle retrieval path."""
+        if self._oracle_clean_fusion and self._oracle_clean_force_k1:
+            return 1
+        return int(self.hparams.retrieval_k) if self._oracle_repeat_gt else 1
+
+    @staticmethod
+    def _retrieval_mask(sims):
+        """Padded slots are encoded as very negative similarities."""
+        return sims < -1e8
+
+    def _select_fusion_block(self, use_oracle):
+        if use_oracle and self._oracle_clean_fusion:
+            return self.oracle_clean_fusion
+        return self.retrieval_fusion
+
+    def _log_fusion_metrics(self, use_oracle, aux):
+        if not self.training or self.__dict__.get('_trainer', None) is None:
+            return
+
+        self.log('top1_sim', aux['top1_sim'].mean(), prog_bar=True, sync_dist=True)
+        self.log('fused_shift_norm', aux['fused_shift_norm'].mean(), prog_bar=True, sync_dist=True)
+
+    def _retrieve_context(self, batch, exclude=True):
+        """Encode XRD and collect retrieval tensors for the current stage."""
+        encoded_xrd = self._encode_retrieval_query(batch.xrd_array)
+
+        stage = self._current_retrieval_stage()
+        use_oracle = self._oracle_enabled_for_stage(stage)
+
+        if use_oracle:
             assert hasattr(batch, 'mp_id'), "Oracle mode requires batch.mp_id"
-            struc_embs, sims = self._oracle_retriever.lookup_by_mp_ids(batch.mp_id)
-        elif self.retriever._cache is not None and hasattr(batch, 'mp_id'):
-            # Precomputed cache: skip FAISS entirely
-            struc_embs, sims = self.retriever.lookup_cache(batch.mp_id)
+            oracle_k = self._oracle_retrieval_k()
+            struc_embs, sims, indices = self._get_oracle_retriever(stage).lookup_by_mp_ids(
+                batch.mp_id,
+                k=oracle_k,
+                return_indices=True,
+            )
+        elif (
+            stage == 'train'
+            and exclude
+            and hasattr(batch, 'mp_id')
+            and self._train_retrieval_cache_enabled
+        ):
+            struc_embs, sims, indices = self.retriever.lookup_cache(
+                batch.mp_id,
+                return_indices=True,
+            )
         elif exclude and hasattr(batch, 'mp_id'):
             # Normal retrieval with self-exclusion (training)
             mp_ids = batch.mp_id
-            struc_embs, sims, _ = self.retriever.retrieve_with_exclusion(
+            struc_embs, sims, indices = self.retriever.retrieve_with_exclusion(
                 encoded_xrd, mp_ids
             )
         else:
-            struc_embs, sims, _ = self.retriever.retrieve(encoded_xrd)
+            struc_embs, sims, indices = self.retriever.retrieve(encoded_xrd)
 
-        # Move retrieved tensors to model device
-        struc_embs = struc_embs.to(self.device)
-        sims = sims.to(self.device)
+        return {
+            'encoded_xrd': encoded_xrd,
+            'struc_embs': struc_embs.to(self.device),
+            'sims': sims.to(self.device),
+            'indices': indices,
+            'stage': stage,
+            'use_oracle': use_oracle,
+        }
 
-        # Cross-attention fusion: xrd attends directly to K retrieved embeddings
-        fused, aux = self.retrieval_fusion(encoded_xrd, struc_embs, sims)
-        if self.training:
-            self.log('top1_sim', aux['top1_sim'].mean(), prog_bar=True)
-            self.log('fusion_gate', aux['gate'].mean(), prog_bar=True)
-            self.log('mean_sim', aux['mean_sim'].mean())
-            self.log('sim_gap', aux['sim_gap'].mean())
-            self.log('attn_entropy', aux['attn_entropy'].mean())
+    def _encode_and_fuse(self, batch, exclude=True, return_retrieval=False):
+        """Encode XRD, retrieve, and fuse into a single conditioning vector."""
+        retrieval = self._retrieve_context(batch, exclude=exclude)
+        encoded_xrd = retrieval['encoded_xrd']
+        struc_embs = retrieval['struc_embs']
+        sims = retrieval['sims']
 
+        # Build mask: padded slots have sim = -1e9 from retriever
+        mask = self._retrieval_mask(sims)  # (B, K), True = invalid
+
+        fusion_block = self._select_fusion_block(retrieval['use_oracle'])
+        fused, aux = fusion_block(encoded_xrd, struc_embs, sims, mask=mask)
+        self._log_fusion_metrics(retrieval['use_oracle'], aux)
+
+        if return_retrieval:
+            return fused, aux, retrieval
         return fused
 
     def forward(self, batch):
@@ -728,60 +892,41 @@ class CSPFlowRAG(CSPFlow):
 
     @torch.no_grad()
     def sample(self, batch, diff_ratio=1.0, step_lr=5, infer_timesteps=200):
-        batch_size = batch.num_graphs
-
         # RAG: encode + retrieve + fuse (no self-exclusion at inference)
         fused_xrd = self._encode_and_fuse(batch, exclude=False)
 
+        batch_size = batch.num_graphs
         l_T = torch.randn([batch_size, 3, 3]).to(self.device)
-        x_T = torch.rand([batch.num_nodes, 3]).to(self.device)
         if self.keep_lattice:
             l_T = lattice_params_to_matrix_torch(batch.lengths, batch.angles)
 
-        assert self.timesteps % infer_timesteps == 0
-        mult = self.timesteps // infer_timesteps
-        time_start = self.timesteps - mult
-
-        traj = {time_start: {
-            'num_atoms': batch.num_atoms,
-            'atom_types': batch.atom_types,
-            'frac_coords': x_T % 1.,
-            'lattices': l_T,
-        }}
-
-        for t in tqdm(range(time_start, 0, -mult)):
-            times = torch.full((batch_size,), t, device=self.device)
-            time_emb = self.time_embedding(times)
-
-            x_t = traj[t]['frac_coords']
-            l_t = traj[t]['lattices']
-
-            pred_l, pred_x = self.decoder(
-                time_emb, batch.atom_types, x_t, l_t,
-                batch.num_atoms, batch.batch, fused_xrd
-            )
-            pred_x = self.de_translation(pred_x, batch.batch)
-
-            step_size = 1. / infer_timesteps
-            x_t_minus_1 = x_t + step_size * pred_x * (1 + step_lr * (1 - t / self.timesteps))
-            l_t_minus_1 = l_t - step_size * (pred_l - l_t) / (1. - t / self.timesteps) if not self.keep_lattice else l_t
-
-            traj[t - mult] = {
-                'num_atoms': batch.num_atoms,
-                'atom_types': batch.atom_types,
-                'frac_coords': x_t_minus_1 % 1.,
-                'lattices': l_t_minus_1,
-            }
-
-        return traj[0]
+        return self._run_sampling_loop(
+            batch=batch,
+            fused_xrd=fused_xrd,
+            initial_lattices=l_T,
+            step_lr=step_lr,
+            infer_timesteps=infer_timesteps,
+            fix_lattice=self.keep_lattice,
+        )
 
     @torch.no_grad()
-    def sample_given_inital_cell(self, batch, initial_cell, step_lr=5, infer_timesteps=200):
-        batch_size = batch.num_graphs
+    def sample_given_initial_cell(self, batch, initial_cell, step_lr=5, infer_timesteps=200):
         fused_xrd = self._encode_and_fuse(batch, exclude=False)
-
-        x_T = torch.rand([batch.num_nodes, 3]).to(self.device)
         l_T = lattice_params_to_matrix_torch(initial_cell[:, :3], initial_cell[:, 3:6])
+
+        return self._run_sampling_loop(
+            batch=batch,
+            fused_xrd=fused_xrd,
+            initial_lattices=l_T,
+            step_lr=step_lr,
+            infer_timesteps=infer_timesteps,
+            fix_lattice=True,
+        )
+
+    def _run_sampling_loop(self, batch, fused_xrd, initial_lattices, step_lr, infer_timesteps, fix_lattice):
+        """Shared sampling loop for random-lattice and fixed-lattice variants."""
+        batch_size = batch.num_graphs
+        x_T = torch.rand([batch.num_nodes, 3]).to(self.device)
 
         assert self.timesteps % infer_timesteps == 0
         mult = self.timesteps // infer_timesteps
@@ -791,7 +936,7 @@ class CSPFlowRAG(CSPFlow):
             'num_atoms': batch.num_atoms,
             'atom_types': batch.atom_types,
             'frac_coords': x_T % 1.,
-            'lattices': l_T,
+            'lattices': initial_lattices,
         }}
 
         for t in tqdm(range(time_start, 0, -mult)):
@@ -809,7 +954,10 @@ class CSPFlowRAG(CSPFlow):
 
             step_size = 1. / infer_timesteps
             x_t_minus_1 = x_t + step_size * pred_x * (1 + step_lr * (1 - t / self.timesteps))
-            l_t_minus_1 = l_t
+            if fix_lattice:
+                l_t_minus_1 = l_t
+            else:
+                l_t_minus_1 = l_t - step_size * (pred_l - l_t) / (1. - t / self.timesteps)
 
             traj[t - mult] = {
                 'num_atoms': batch.num_atoms,
@@ -819,3 +967,6 @@ class CSPFlowRAG(CSPFlow):
             }
 
         return traj[0]
+
+    # Backward-compatible alias
+    sample_given_inital_cell = sample_given_initial_cell

@@ -17,3 +17,4 @@ core:
     - ${now:%Y-%m-%d}
 
 workpath: ${oc.env:PXRDGEN_WORKPATH,${hydra:runtime.cwd}}
+resume_ckpt: null

@@ -1,0 +1,31 @@
+sample_idx,category,gt_formula,baseline_formula,rag_formula,retrieval_rank1_formula,retrieval_rank2_formula,retrieval_rank3_formula,top1_sim,same_anon_formula_any_topk,same_anions_any_topk,same_tm_any_topk,anion_species_change_any_topk,anion_stoich_change_any_topk,best_matching_retrieval_formula,best_match_rank,chemistry_diff_summary,rag_match,baseline_match,rag_rmse,baseline_rmse
+2877,both_fail,Nd14Pd6,Nd14Pd6,Nd14Pd6,Nd14Rh6,Pr14Rh6,La14Pd6,0.8401,True,True,True,False,False,La14Pd6,3,Nd->La; Pd6 kept,False,False,0.18640005037912188,
+2197,both_fail,Cs2Dy2Zn2Se6,Cs2Dy2Zn2Se6,Cs2Dy2Zn2Se6,Cs2Tb2Zn2Se6,Cs2Ho2Zn2Se6,Co2Cs2Ho2Se6,0.8892,True,True,True,True,False,Cs2Tb2Zn2Se6,1,Dy->Tb; Cs2Se6Zn2 kept,False,False,0.1929972012616853,0.18992391374971088
+460,both_fail,C2Er10Ge6,C2Er10Ge6,C2Er10Ge6,Ge6Tb10,C2Dy10Ge6,C2Ge6Ho10,0.8457,True,True,True,False,False,C2Dy10Ge6,2,Er->Dy; C2Ge6 kept,False,False,0.19811098333403834,
+6790,both_fail,Ga4Ni2O8,Ga4Ni2O8,Ga4Ni2O8,Co4Zn2O8,Cu2Ga4O8,Co4Cu2O8,0.8763,True,True,False,False,False,Cu2Ga4O8,2,Ni->Cu; Ga4O8 kept,False,False,0.19814183524762838,
+6767,both_fail,Cr4Cu3Te8,Cr4Cu3Te8,Cr4Cu3Te8,Cr4Cu2Te8,Cu8Mn4Te8,Ag2Cr2Sn2Se8,0.8279,False,True,True,True,True,Cr4Cu2Te8,1,Cu3->2; Cr4Te8 kept,False,False,0.20066615482174782,0.20323385578932507
+7812,both_fail,Cu2Eu2Lu2S6,Cu2Eu2Lu2S6,Cu2Eu2Lu2S6,Cu2Eu2Yb2S6,Mn2Tb4S8,Ca2Ce4S8,0.8396,True,True,True,False,True,Cu2Eu2Yb2S6,1,Lu->Yb; Cu2Eu2S6 kept,False,False,0.21464100909453634,0.20622337757301903
+7074,both_fail,Gd2Na2Ti3O10,Gd2Na2Ti3O10,Gd2Na2Ti3O10,La2Li2Ti3O10,Na2Sm2Ti3O10,Na2Nd2Ti3O10,0.8414,True,True,True,True,True,Na2Sm2Ti3O10,2,Gd->Sm; Na2O10Ti3 kept,False,False,0.2285386165484095,
+1248,both_fail,Mo3WTe8,Mo3WTe8,Mo3WTe8,Mo3WTe8,Mo2W2Te8,Mo2W2Te8,0.8085,True,True,True,True,False,Mo3WTe8,1,identical,False,False,0.23143096749333525,
+6946,both_fail,Cr4RbO8,Cr4RbO8,Cr4RbO8,AgCu2O4,BaMn2O3,Mn4RbO8,0.8238,True,True,False,True,True,Mn4RbO8,3,Cr->Mn; O8Rb1 kept,False,False,0.23381321648537415,0.39946791377060165
+3466,both_fail,C2Li4O6,C2Li4O6,C2Li4O6,Al3Li,Be2C2N4,Be5Sc,0.8267,False,True,True,True,True,B12O2,7,Li->B; -C2; O6->2,False,False,0.2338795749206441,
+1233,both_fail,Cr2Na6Cl12,Cr2Na6Cl12,Cr2Na6Cl12,GdNa3Cl6,ErK2NaCl6,K2LiPrCl6,0.8213,False,True,False,False,True,GdNa3Cl6,1,"-Cr2; +Gd1; Cl12->6, Na6->3",False,False,0.24340862616366335,0.3128827547308911
+8902,both_fail,RbScO8S2,RbScO8S2,RbScO8S2,FeRbO8S2,GaRbO8S2,KScO8S2,0.8507,True,True,True,True,False,KScO8S2,3,Rb->K; O8S2Sc1 kept,False,False,0.24908870161996705,0.3087414009647894
+6191,both_fail,Co2Cs2Ni2F12,Co2Cs2Ni2F12,Co2Cs2Ni2F12,Cs2Cu2Mn2F12,Cs2V2Zn2F12,Cs2Cu4F12,0.8607,True,True,False,True,False,Co2Cs2Fe2F12,10,Ni->Fe; Co2Cs2F12 kept,False,False,0.2515049285309991,
+2539,both_fail,Fe3Sr4ClO8,Fe3Sr4ClO8,Fe3Sr4ClO8,Fe2Sr3Br2O5,Ba2CaCu2MoO8,Ba2Co3YO8,0.7769,False,True,True,True,True,Mn2Sr4Cl2O6,6,"Fe->Mn; Cl1->2, O8->6; Sr4 kept",False,False,0.2515943379400416,0.23087596640131242
+7778,both_fail,B4Ho4O12,B4Ho4O12,B4Ho4O12,B4Eu4O12,B4Nd4O12,H2Nd2O4,0.8077,True,True,True,True,True,B4Eu4O12,1,Ho->Eu; B4O12 kept,False,False,0.25229275624635217,0.3184896802818304
+6237,both_fail,Bi8La6Pt6,Bi8La6Pt6,Bi8La6Pt6,Au6Pr6Sb8,Au6La6Sb8,Au6Gd6Sb8,0.8300,True,True,True,False,False,Bi8Pr6Pt6,8,La->Pr; Bi8Pt6 kept,False,False,0.2524472539854513,0.40854247636036095
+1142,both_fail,Co4Sr4O10,Co4Sr4O10,Co4Sr4O10,Fe4Sr4O10,Ga2Mn2Sr4O10,Cu4Sr4O10,0.8590,True,True,True,True,True,Fe4Sr4O10,1,Co->Fe; O10Sr4 kept,False,False,0.25411758130575346,0.3657951130247124
+5406,both_fail,Mn2Sr3O7,Mn2Sr3O7,Mn2Sr3O7,Sr3Ti2O7,Sr3V2O7,CrGdMnSr2O7,0.8596,True,True,False,False,True,Sr3Ti2O7,1,Mn->Ti; O7Sr3 kept,False,False,0.2548245244179416,0.25123940797636457
+599,both_fail,Al8Er2Ni2,Al8Er2Ni2,Al8Er2Ni2,Al8Ni2Sm2,Al8Ce2Ni2,Al8Gd2Ni2,0.8769,True,True,True,False,False,Al8Ni2Sm2,1,Er->Sm; Al8Ni2 kept,False,False,0.2553353027619215,0.4564884343942295
+9001,both_fail,La3N6Nb2,La3N6Nb2,La3N6Nb2,BaIn2Sr2O6,Ba3In2O6,La2Mn2Sb2O2,0.8169,True,False,False,True,False,Ba3In2O6,2,N->In; -La3; -Nb2; +Ba3; +O6,False,False,0.25923826493815455,0.418915681448582
+357,both_fail,B16Tm4,B16Tm4,B16Tm4,B16Dy4,B16Tb4,B16Pr4,0.8254,True,True,True,False,False,B16Dy4,1,Tm->Dy; B16 kept,False,False,0.26860875716200194,0.2366374109126934
+417,both_fail,Li7OsO6,Li7OsO6,Li7OsO6,Li8PtO6,Li6O6Te,Li6WO6,0.7806,True,True,False,True,False,Li7RuO6,5,Os->Ru; Li7O6 kept,False,False,0.2720122911434591,0.44423835380616583
+6503,both_fail,P2V4O10,P2V4O10,P2V4O10,Mn4P2O10,Ca2Zn2F8,Na2Br2F8,0.6664,True,True,False,True,True,Mn4P2O10,1,V->Mn; O10P2 kept,False,False,0.28980312825611904,
+7717,both_fail,Fe5SnO8,Fe5SnO8,Fe5SnO8,Co2Fe2In2O8,Fe4Li3SnO8,Co5SbO8,0.8003,True,True,True,False,True,Co5SbO8,3,Sn->Sb; Fe->Co; O8 kept,False,False,0.2907091284739263,0.2926906885733384
+1673,both_fail,Cu5La4Sb8,Cu5La4Sb8,Cu5La4Sb8,Pd2Sb4Sm2,Cu2Sb4Sm2,La2Pd2Sb4,0.8133,True,True,True,False,False,Ce4Cu5Sb8,4,La->Ce; Cu5Sb8 kept,False,False,0.2918236808240962,
+3182,both_fail,C2Ce10Ge6,C2Ce10Ge6,C2Ce10Ge6,Er5Ge6La5,Ge6Sm10,C2Ge6Tb10,0.8183,True,True,True,False,False,C2Ge6Tb10,3,Ce->Tb; C2Ge6 kept,False,False,0.291848840514349,0.37817974989763736
+2019,both_fail,Cr4Li4O8,Cr4Li4O8,Cr4Li4O8,CoLi4Mn3O8,Co2Li4Mn2O8,CoLi4Mn3O8,0.7958,True,True,False,False,False,Li4Mn4O8,9,Cr->Mn; Li4O8 kept,False,False,0.29205532530032147,
+613,both_fail,Cu2SnSe3,Cu2SnSe3,Cu2SnSe3,AgGaZn2Se4,AlCu2InSe4,AgCuGa2Se4,0.8312,False,True,True,True,True,AlCu2InSe4,2,Sn->Al; +In1; Se3->4; Cu2 kept,False,False,0.2923401397816605,0.41878609261690375
+1703,both_fail,Co4P8,Co4P8,Co4P8,Fe4P4S4,Mn6F4O4,As2Co2S2,0.7987,True,False,True,True,False,Ni4S8,9,Co->Ni; -P8; +S8,False,False,0.29242971265988243,
+8928,both_fail,Li2P2Sr2O8,Li2P2Sr2O8,Li2P2Sr2O8,CsNaF3,C2N2Rb2O2,BaBeSiO4,0.8567,False,True,True,True,True,Be6Sr2O8,9,-Li2; -P2; +Be6; O8Sr2 kept,False,False,0.2924950407756947,0.24021885885232178

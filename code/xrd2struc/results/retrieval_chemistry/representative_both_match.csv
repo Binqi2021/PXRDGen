@@ -1,0 +1,31 @@
+sample_idx,category,gt_formula,baseline_formula,rag_formula,retrieval_rank1_formula,retrieval_rank2_formula,retrieval_rank3_formula,top1_sim,same_anon_formula_any_topk,same_anions_any_topk,same_tm_any_topk,anion_species_change_any_topk,anion_stoich_change_any_topk,best_matching_retrieval_formula,best_match_rank,chemistry_diff_summary,rag_match,baseline_match,rag_rmse,baseline_rmse
+5526,both_match,La,La,La,GdH2,H3Tb,DyH2,0.8640,True,True,True,False,False,Pr,6,La->Pr,True,True,0.0,0.0
+3221,both_match,Ag,Ag,Ag,HPd,CuZr,Pd,0.8928,True,True,False,False,False,Pd,3,Ag->Pd,True,True,0.0,0.0
+5769,both_match,Hf,Hf,Hf,C2HZr3,AgCd,GaZr3,0.8084,False,True,True,False,False,CHf,6,+C1; Hf1 kept,True,True,0.0,0.0
+2414,both_match,Li,Li,Li,H4,H2,H2,0.8468,True,True,True,False,False,He,6,Li->He,True,True,0.0,0.0
+8191,both_match,K,K,K,BeO4S,Be2C2N4,NaClO4,0.7969,False,True,True,True,False,Be2C2N4,2,K->C; +Be2; +N4,True,True,0.0,0.0
+8251,both_match,Yb,Yb,Yb,CeH2,H3Pr,DyH2,0.8322,False,True,True,False,False,H2Yb,6,+H2; Yb1 kept,True,True,0.0,0.0
+3956,both_match,Er,Er,Er,Tm,H2Tm,Dy,0.8681,True,True,True,False,False,Tm,1,Er->Tm,True,True,0.0,0.0
+8142,both_match,Ca,Ca,Ca,AlP,H4NCl,H3KMg,0.7864,True,True,True,True,False,Ca,5,identical,True,True,0.0,0.0
+5037,both_match,Zr,Zr,Zr,HNb,H7Ti4,Zr,0.8512,True,True,True,False,False,Zr,3,identical,True,True,0.0,0.0
+6954,both_match,Tc,Tc,Tc,Mn3NZn,CuZn,RhV,0.7730,True,True,False,False,False,Mo,7,Tc->Mo,True,True,0.0,0.0
+2643,both_match,Gd,Gd,Gd,Dy,H2Tm,Tm,0.8518,True,True,True,False,False,Dy,1,Gd->Dy,True,True,0.0,0.0
+3751,both_match,Y,Y,Y,H2Y,H2Zr,H2Zr,0.7928,False,True,True,True,False,H2Y,1,+H2; Y1 kept,True,True,0.0,0.0
+8328,both_match,Ta,Ta,Ta,CdPd,InPd,CuTcZr2,0.8714,False,True,False,False,False,CdPd,1,Ta->Pd; +Cd1,True,True,0.0,0.0
+1228,both_match,Sc,Sc,Sc,H2Ti,NTi,MnN,0.8465,False,True,True,False,False,NSc,6,+N1; Sc1 kept,True,True,0.0,0.0
+499,both_match,Rh,Rh,Rh,Mn3NZn,GaMn3N,Mn4N,0.8211,True,True,False,False,False,Mo,7,Rh->Mo,True,True,0.0,0.0
+4727,both_match,Tl,Tl,Tl,Hg,La3Sn,InLa3,0.7735,True,True,True,False,False,Th,9,Tl->Th,True,True,0.0,0.0
+6752,both_match,Li,Li,Li,H4,H2,H2,0.8430,True,True,True,False,False,He,8,Li->He,True,True,0.0,0.0
+6057,both_match,Re,Re,Re,MoPd3,NbRh3,Pt,0.8065,True,True,False,False,False,Pt,3,Re->Pt,True,True,0.0,0.0
+6608,both_match,CdDy,CdDy,CdDy,CdHo,CdEr,CdGd,0.8694,True,True,True,False,False,CdHo,1,Dy->Ho; Cd1 kept,True,True,0.00015297412864320208,0.0011844813218472325
+4799,both_match,CeHg,CeHg,CeHg,HgPr,DyTl,HgNd,0.8504,True,True,True,False,False,HgPr,1,Ce->Pr; Hg1 kept,True,True,0.00016521131003008593,0.0014072833234280494
+125,both_match,Tb3Y,Tb3Y,Tb3Y,CHo3Pb,CInNd3,Dy3Y,0.8045,True,True,True,False,False,Dy3Y,3,Tb->Dy; Y1 kept,True,True,0.00021482691886277964,0.0008197226971019115
+2024,both_match,InPb,InPb,InPb,CeTh,HoTh,TbTh,0.8591,True,True,True,False,False,InTl,4,Pb->Tl; In1 kept,True,True,0.00021768471242461133,0.001738256468050673
+3713,both_match,Er3Sm,Er3Sm,Er3Sm,ErTb3,Er3Pm,Tb3Tm,0.8700,True,True,True,False,False,ErTb3,1,Sm->Tb; Er3->1,True,True,0.00023719554523326814,0.0016006122492263947
+7643,both_match,CoMn,CoMn,CoMn,MnNi,MnNi,CoFe,0.8633,True,True,False,False,False,MnNi,1,Co->Ni; Mn1 kept,True,True,0.00023926542354293624,0.0013155125748859826
+1906,both_match,ErTb3,ErTb3,ErTb3,HoTb3,Dy3Ho,Ho3Tb,0.9012,True,True,True,False,False,HoTb3,1,Er->Ho; Tb3 kept,True,True,0.00024371564784961047,0.0015458419939663626
+4497,both_match,MoTa,MoTa,MoTa,AgPt,Rh2Zr2,Sc4Zn8,0.8123,True,True,False,False,False,AgPt,1,Mo->Ag; Ta->Pt,True,True,0.00025739262259540297,0.0007976801399806495
+8374,both_match,AuTm,AuTm,AuTm,PdRhSm2,AgGd2Rh,PdPm2Rh,0.8769,False,True,False,False,False,Ag2LuTm,6,Au->Ag; +Lu1; Tm1 kept,True,True,0.00026734934239253176,0.0011827710975936374
+5287,both_match,CoPt,CoPt,CoPt,NiPt,CrPt,AuCu3,0.8651,True,True,False,False,False,NiPt,1,Co->Ni; Pt1 kept,True,True,0.00027064343559854204,0.001490634827635569
+680,both_match,Ac2CdGe,Ac2CdGe,Ac2CdGe,CaEuTl2,NaPrTl2,EuNaTl2,0.9017,True,True,True,False,False,Ac2CdGa,6,Ge->Ga; Ac2Cd1 kept,True,True,0.0002824502341389013,0.002275724692802982
+4428,both_match,MnRh,MnRh,MnRh,RhTi,RhTi,TcTi,0.8686,True,True,False,False,False,RhTi,1,Mn->Ti; Rh1 kept,True,True,0.00028802066226184996,0.0019002918363829984

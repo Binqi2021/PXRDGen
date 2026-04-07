@@ -1,0 +1,26 @@
+{
+  "models": {
+    "rag": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/outputs/full_rag_new/best_sample1_0.pt",
+    "baseline": "/public/home/huangtianqi/res/PXRDGen/data/outs/xrd2struc/flow_CNN/last_sample1_0.pt"
+  },
+  "selected_models": [
+    "rag",
+    "baseline"
+  ],
+  "retrieval_model": "rag",
+  "pred_eval_idx": 0,
+  "sample_indices": [
+    2,
+    4,
+    8,
+    16,
+    32,
+    64,
+    128,
+    256,
+    512,
+    1024,
+    2048
+  ],
+  "retrieval_topk": 3
+}

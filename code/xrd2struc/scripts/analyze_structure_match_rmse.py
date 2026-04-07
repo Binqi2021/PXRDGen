@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import numpy as np
 import torch
 from pymatgen.analysis.structure_matcher import StructureMatcher
 from pymatgen.core import Lattice, Structure
+
 
 
 def load_first_structure(cif_path: Path) -> Structure:
@@ -17,6 +19,7 @@ def load_first_structure(cif_path: Path) -> Structure:
     return structures[0]
 
 
+
 def _to_numpy(x):
     if isinstance(x, np.ndarray):
         return x
@@ -25,9 +28,11 @@ def _to_numpy(x):
     return np.asarray(x)
 
 
+
 def _to_int_list(atom_types):
     arr = _to_numpy(atom_types).reshape(-1)
     return [int(z) for z in arr.tolist()]
+
 
 
 def _build_structure(frac_coords, atom_types, lengths, angles) -> Structure:
@@ -37,6 +42,7 @@ def _build_structure(frac_coords, atom_types, lengths, angles) -> Structure:
     species = _to_int_list(atom_types)
     lattice = Lattice.from_parameters(*(lengths + angles))
     return Structure(lattice=lattice, species=species, coords=frac_coords, coords_are_cartesian=False)
+
 
 
 def load_structures_from_pt(pt_path: Path, sample_idx: int, pred_eval_idx: int):
@@ -106,21 +112,117 @@ def load_structures_from_pt(pt_path: Path, sample_idx: int, pred_eval_idx: int):
     return pred_struct, gt_struct
 
 
+
+def compute_match_metrics(pred_struct: Structure, gt_struct: Structure, matcher: StructureMatcher):
+    is_match = bool(matcher.fit(pred_struct, gt_struct))
+    rms_info = matcher.get_rms_dist(pred_struct, gt_struct)
+    rms_dist = None if rms_info is None else float(rms_info[0])
+    max_dist = None if rms_info is None else float(rms_info[1])
+    return {
+        "match": is_match,
+        "rms_dist": rms_dist,
+        "max_dist": max_dist,
+    }
+
+
+
+def summarize_results(results):
+    total = len(results)
+    matches = sum(1 for item in results if item["match"])
+
+    rms_values = [item["rms_dist"] for item in results if item["rms_dist"] is not None]
+    max_values = [item["max_dist"] for item in results if item["max_dist"] is not None]
+
+    summary = {
+        "num_samples": total,
+        "num_matches": matches,
+        "match_rate": (matches / total) if total else 0.0,
+        "num_valid_rms": len(rms_values),
+        "mean_rms_dist": float(np.mean(rms_values)) if rms_values else None,
+        "median_rms_dist": float(np.median(rms_values)) if rms_values else None,
+        "mean_max_dist": float(np.mean(max_values)) if max_values else None,
+        "median_max_dist": float(np.median(max_values)) if max_values else None,
+    }
+    return summary
+
+
+
+def build_result_entry(sample_idx, pred_source, gt_source, metrics):
+    return {
+        "sample_idx": sample_idx,
+        "pred_source": pred_source,
+        "gt_source": gt_source,
+        "match": metrics["match"],
+        "rms_dist": metrics["rms_dist"],
+        "max_dist": metrics["max_dist"],
+    }
+
+
+
+def write_csv(output_csv: Path, results):
+    fieldnames = [
+        "sample_idx",
+        "pred_source",
+        "gt_source",
+        "match",
+        "rms_dist",
+        "max_dist",
+    ]
+    output_csv.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_csv, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for item in results:
+            writer.writerow(item)
+
+
+
+def analyze_pt_samples(pt_path: Path, sample_indices, pred_eval_idx: int, matcher: StructureMatcher):
+    results = []
+    for sample_idx in sample_indices:
+        pred_struct, gt_struct = load_structures_from_pt(
+            pt_path=pt_path,
+            sample_idx=sample_idx,
+            pred_eval_idx=pred_eval_idx,
+        )
+        pred_source = f"{pt_path} [pred_eval_idx={pred_eval_idx}, sample_idx={sample_idx}]"
+        gt_source = f"{pt_path} [input_data_batch, sample_idx={sample_idx}]"
+        metrics = compute_match_metrics(pred_struct, gt_struct, matcher)
+        results.append(build_result_entry(sample_idx, pred_source, gt_source, metrics))
+    return results
+
+
+
+def analyze_single_cif_pair(pred_cif: Path, gt_cif: Path, matcher: StructureMatcher):
+    pred_struct = load_first_structure(pred_cif)
+    gt_struct = load_first_structure(gt_cif)
+    metrics = compute_match_metrics(pred_struct, gt_struct, matcher)
+    return build_result_entry(None, str(pred_cif), str(gt_cif), metrics)
+
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Analyze structure match and RMS distance for one crystal pair."
+        description="Analyze structure match and RMS distance for one or more crystal pairs."
     )
     parser.add_argument(
         "--pt_path",
         type=Path,
         default=None,
-        help="Optional: .pt output file to load one sample directly",
+        help="Optional: .pt output file to load one or more samples directly",
     )
     parser.add_argument(
         "--sample_idx",
         type=int,
         default=None,
-        help="Sample index in pt file (required when --pt_path is used)",
+        help="Single sample index in pt file (backward-compatible mode)",
+    )
+    parser.add_argument(
+        "--sample_indices",
+        type=int,
+        nargs='+',
+        default=None,
+        help="One or more sample indices in pt file for batch analysis",
     )
     parser.add_argument(
         "--pred_eval_idx",
@@ -150,70 +252,105 @@ def main():
         "--output_json",
         type=Path,
         default=None,
-        help="Output json path (default: <sample_dir>/match_rmse.json)",
+        help="Output json path",
+    )
+    parser.add_argument(
+        "--output_csv",
+        type=Path,
+        default=None,
+        help="Optional CSV path for multi-sample PT analysis",
     )
     parser.add_argument("--stol", type=float, default=0.5)
     parser.add_argument("--angle_tol", type=float, default=10.0)
     parser.add_argument("--ltol", type=float, default=0.3)
     args = parser.parse_args()
 
+    matcher = StructureMatcher(stol=args.stol, angle_tol=args.angle_tol, ltol=args.ltol)
+
     use_pt_mode = args.pt_path is not None
-    if use_pt_mode and args.sample_idx is None:
-        raise ValueError("--sample_idx is required when using --pt_path.")
-    if (not use_pt_mode) and args.sample_dir is None and (args.pred_cif is None or args.gt_cif is None):
+    sample_indices = None
+    if use_pt_mode:
+        if args.sample_indices is not None and args.sample_idx is not None:
+            raise ValueError("Use either --sample_idx or --sample_indices, not both.")
+        if args.sample_indices is not None:
+            sample_indices = list(dict.fromkeys(args.sample_indices))
+        elif args.sample_idx is not None:
+            sample_indices = [args.sample_idx]
+        else:
+            raise ValueError("--sample_idx or --sample_indices is required when using --pt_path.")
+    elif args.sample_dir is None and (args.pred_cif is None or args.gt_cif is None):
         raise ValueError("Use --sample_dir or provide both --pred_cif and --gt_cif.")
 
     if use_pt_mode:
-        pred_struct, gt_struct = load_structures_from_pt(
-            pt_path=args.pt_path,
-            sample_idx=args.sample_idx,
-            pred_eval_idx=args.pred_eval_idx,
-        )
+        results = analyze_pt_samples(args.pt_path, sample_indices, args.pred_eval_idx, matcher)
+        summary = summarize_results(results)
+
         if args.output_json is not None:
             output_json = args.output_json
+        elif len(sample_indices) == 1:
+            output_json = args.pt_path.parent / f"{args.pt_path.stem}_sample_{sample_indices[0]:04d}_match_rmse.json"
         else:
-            output_json = args.pt_path.parent / f"{args.pt_path.stem}_sample_{args.sample_idx:04d}_match_rmse.json"
-        pred_source = f"{args.pt_path} [pred_eval_idx={args.pred_eval_idx}, sample_idx={args.sample_idx}]"
-        gt_source = f"{args.pt_path} [input_data_batch, sample_idx={args.sample_idx}]"
+            sample_tag = "_".join(str(idx) for idx in sample_indices)
+            output_json = args.pt_path.parent / f"{args.pt_path.stem}_samples_{sample_tag}_match_rmse.json"
+
+        if len(results) == 1:
+            payload = {
+                **results[0],
+                "matcher": {
+                    "stol": args.stol,
+                    "angle_tol": args.angle_tol,
+                    "ltol": args.ltol,
+                },
+            }
+        else:
+            payload = {
+                "summary": summary,
+                "results": results,
+                "matcher": {
+                    "stol": args.stol,
+                    "angle_tol": args.angle_tol,
+                    "ltol": args.ltol,
+                },
+            }
+
+        if args.output_csv is not None:
+            output_csv = args.output_csv
+        elif len(results) > 1:
+            output_csv = output_json.with_suffix('.csv')
+        else:
+            output_csv = None
     else:
         sample_dir = args.sample_dir
         pred_cif = args.pred_cif or (sample_dir / "generated.cif")
         gt_cif = args.gt_cif or (sample_dir / "gt.cif")
-        output_json = args.output_json or (sample_dir / "match_rmse.json")
 
         if not pred_cif.exists():
             raise FileNotFoundError(f"Predicted CIF not found: {pred_cif}")
         if not gt_cif.exists():
             raise FileNotFoundError(f"Ground-truth CIF not found: {gt_cif}")
 
-        pred_struct = load_first_structure(pred_cif)
-        gt_struct = load_first_structure(gt_cif)
-        pred_source = str(pred_cif)
-        gt_source = str(gt_cif)
-
-    matcher = StructureMatcher(stol=args.stol, angle_tol=args.angle_tol, ltol=args.ltol)
-    is_match = bool(matcher.fit(pred_struct, gt_struct))
-    rms_info = matcher.get_rms_dist(pred_struct, gt_struct)
-    rms_dist = None if rms_info is None else float(rms_info[0])
-
-    result = {
-        "pred_source": pred_source,
-        "gt_source": gt_source,
-        "match": is_match,
-        "rms_dist": rms_dist,
-        "matcher": {
-            "stol": args.stol,
-            "angle_tol": args.angle_tol,
-            "ltol": args.ltol,
-        },
-    }
+        payload = {
+            **analyze_single_cif_pair(pred_cif, gt_cif, matcher),
+            "matcher": {
+                "stol": args.stol,
+                "angle_tol": args.angle_tol,
+                "ltol": args.ltol,
+            },
+        }
+        output_json = args.output_json or (sample_dir / "match_rmse.json")
+        output_csv = None
 
     output_json.parent.mkdir(parents=True, exist_ok=True)
     with open(output_json, "w", encoding="utf-8") as f:
-        json.dump(result, f, indent=2, ensure_ascii=False)
+        json.dump(payload, f, indent=2, ensure_ascii=False)
 
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if use_pt_mode and output_csv is not None and len(results) > 1:
+        write_csv(output_csv, results)
+
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
     print(f"Saved json to: {output_json}")
+    if use_pt_mode and output_csv is not None and len(results) > 1:
+        print(f"Saved csv to: {output_csv}")
 
 
 if __name__ == "__main__":

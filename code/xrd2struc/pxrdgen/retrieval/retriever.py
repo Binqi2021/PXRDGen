@@ -44,23 +44,42 @@ class XRDRetriever:
     def load_cache(self, cache_path):
         """Load precomputed retrieval cache to skip FAISS at training time."""
         self._cache = torch.load(cache_path, map_location='cpu')
+        cache_k = int(self._cache.get('k', -1))
+        if cache_k < self.k:
+            raise ValueError(
+                f"Retrieval cache k is too small: retriever.k={self.k}, cache.k={cache_k}. "
+                f"cache_path={cache_path}"
+            )
         print(f"Retrieval cache loaded: {cache_path} "
-              f"({len(self._cache['mp_id_to_idx'])} entries, k={self._cache['k']})")
+              f"({len(self._cache['mp_id_to_idx'])} entries, cache_k={cache_k}, runtime_k={self.k})")
 
-    def lookup_cache(self, mp_ids):
+    def lookup_cache(self, mp_ids, return_indices=False):
         """Look up precomputed retrieval results by mp_id.
 
         Args:
             mp_ids: list of str, length B
+            return_indices: whether to return cached DB indices (if available)
         Returns:
             struc_embs: (B, K, D) tensor
             sims: (B, K) tensor
+            indices: (B, K) tensor, optional
         """
-        indices = [self._cache['mp_id_to_idx'][mp] for mp in mp_ids]
-        return (
-            self._cache['struc_embs'][indices],
-            self._cache['sims'][indices],
-        )
+        if self._cache is None:
+            raise RuntimeError("Retrieval cache is not loaded. Call load_cache() first.")
+
+        row_indices = [self._cache['mp_id_to_idx'][mp] for mp in mp_ids]
+        struc_embs = self._cache['struc_embs'][row_indices, :self.k]
+        sims = self._cache['sims'][row_indices, :self.k]
+
+        if not return_indices:
+            return struc_embs, sims
+
+        if 'indices' in self._cache:
+            indices = self._cache['indices'][row_indices, :self.k]
+        else:
+            indices = torch.full((len(mp_ids), self.k), -1, dtype=torch.long)
+
+        return struc_embs, sims, indices
 
     def retrieve(self, query_embedding):
         """
@@ -131,14 +150,19 @@ class XRDRetriever:
             torch.from_numpy(filtered_indices).long(),
         )
 
-    def lookup_by_mp_ids(self, mp_ids):
+    def lookup_by_mp_ids(self, mp_ids, k=1, similarity=1.0, return_indices=False):
         """Look up GT structure embeddings by mp_id (for oracle mode).
 
         Args:
             mp_ids: list of str, length B
+            k: number of retrieval slots to return. If k > 1, the same GT entry
+                is repeated across the top-k slots.
+            similarity: similarity score assigned to GT matches.
+            return_indices: whether to also return DB indices.
         Returns:
-            struc_embs: (B, 1, D) tensor — GT embeddings as K=1
-            sims: (B, 1) tensor — all ones (perfect match)
+            struc_embs: (B, K, D) tensor
+            sims: (B, K) tensor
+            indices: (B, K) tensor, optional
         """
         if self._mp_id_to_idx is None:
             self._mp_id_to_idx = {mp: i for i, mp in enumerate(self.mp_ids)}
@@ -152,8 +176,15 @@ class XRDRetriever:
                 )
             indices.append(self._mp_id_to_idx[mp])
 
-        embs = self.struc_embeddings[indices]  # (B, D)
-        return (
-            torch.from_numpy(embs).float().unsqueeze(1),  # (B, 1, D)
-            torch.ones(len(mp_ids), 1),                     # (B, 1)
-        )
+        embs = torch.from_numpy(self.struc_embeddings[indices]).float().unsqueeze(1)
+        sims = torch.full((len(mp_ids), 1), float(similarity), dtype=torch.float32)
+        indices_tensor = torch.tensor(indices, dtype=torch.long).unsqueeze(1)
+
+        if k > 1:
+            embs = embs.repeat(1, k, 1)
+            sims = sims.repeat(1, k)
+            indices_tensor = indices_tensor.repeat(1, k)
+
+        if return_indices:
+            return embs, sims, indices_tensor
+        return embs, sims

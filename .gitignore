@@ -13,6 +13,8 @@
 **/retrieval_analysis/
 **/rag_comparison_grids/
 **/rag_comparison_png/
+**/data/
+**/docs/
 *.png
 *.cif
 

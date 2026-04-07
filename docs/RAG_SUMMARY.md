@@ -1,5 +1,7 @@
 # xrd2struc + RAG: Project Summary
 
+For the current code-faithful tensor diagram, see [XRD2STRUC_FLOW_RAG_INFOFLOW.md](XRD2STRUC_FLOW_RAG_INFOFLOW.md).
+
 ## 1. xrd2struc Overview (Baseline)
 
 `xrd2struc` is a flow-based crystal structure generation model. Given a powder XRD pattern and a chemical formula, it predicts the full crystal structure (fractional coordinates, atom types, lattice parameters).

@@ -1,0 +1,5 @@
+category,n,any_same_anon_formula,any_same_anions,any_same_tm,any_re_ae_overlap,any_re_only_sub,any_tm_core_change,any_anion_species_change,any_anion_stoich_change,mean_top1_sim,mean_shared_elements
+fix,396,0.811,0.944,0.699,0.482,0.260,0.922,0.475,0.240,0.8279,1.20
+break,2160,0.781,0.937,0.684,0.474,0.255,0.935,0.549,0.273,0.8227,1.10
+both_match,3685,0.935,0.980,0.703,0.616,0.398,0.929,0.262,0.099,0.8465,1.10
+both_fail,2805,0.565,0.895,0.697,0.325,0.124,0.924,0.663,0.407,0.8105,1.18

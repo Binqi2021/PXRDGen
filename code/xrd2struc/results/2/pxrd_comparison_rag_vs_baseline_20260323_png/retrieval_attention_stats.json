@@ -1,0 +1,389 @@
+{
+  "pt_path": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/outputs/full_rag_new/best_sample1_0.pt",
+  "model_path": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/outputs/full_rag_new",
+  "checkpoint_path": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/outputs/full_rag_new/epoch=340-step=36146.ckpt",
+  "retrieval_db_path": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/retrieval_db/train",
+  "retrieval_k": 3,
+  "sample_indices": [
+    947,
+    2172,
+    2662,
+    2752,
+    3700,
+    5380,
+    6552,
+    7797,
+    7862,
+    7875
+  ],
+  "num_samples": 10,
+  "top1_threshold": 0.999,
+  "most_confident_rank_counts": {
+    "1": 4,
+    "2": 4,
+    "3": 2
+  },
+  "most_confident_rank_fractions": {
+    "1": 0.4,
+    "2": 0.4,
+    "3": 0.2
+  },
+  "near_one_top1_weight_counts_by_rank": {
+    "1": 4,
+    "2": 4,
+    "3": 2
+  },
+  "near_one_top1_weight_total": 10,
+  "per_sample": [
+    {
+      "sample_idx": 947,
+      "most_confident_rank": 1,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.8652403354644775,
+      "mean_sim": 0.830915629863739,
+      "sim_gap": 0.05105292797088623,
+      "retrieval_delta_norm": 155.86302185058594,
+      "fused_shift_norm": 56.827919006347656,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 16433,
+          "mp_id": "mp-258",
+          "similarity": 0.8652403354644775,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 2,
+          "db_index": 8611,
+          "mp_id": "mp-1070755",
+          "similarity": 0.8141874074935913,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 19661,
+          "mp_id": "mp-1206356",
+          "similarity": 0.8133191466331482,
+          "attn_weight": 0.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 2172,
+      "most_confident_rank": 2,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": 5.733603282632942e-30,
+      "top1_sim": 0.7960786819458008,
+      "mean_sim": 0.7872874140739441,
+      "sim_gap": 0.01252812147140503,
+      "retrieval_delta_norm": 171.94522094726562,
+      "fused_shift_norm": 62.6915168762207,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 16231,
+          "mp_id": "mp-697038",
+          "similarity": 0.7960786819458008,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 8240,
+          "mp_id": "mp-977453",
+          "similarity": 0.7835505604743958,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 3,
+          "db_index": 5551,
+          "mp_id": "mp-861940",
+          "similarity": 0.7822329998016357,
+          "attn_weight": 3.419529993660686e-31
+        }
+      ]
+    },
+    {
+      "sample_idx": 2662,
+      "most_confident_rank": 1,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.827685534954071,
+      "mean_sim": 0.8079808354377747,
+      "sim_gap": 0.02428305149078369,
+      "retrieval_delta_norm": 212.3394012451172,
+      "fused_shift_norm": 77.41930389404297,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 12720,
+          "mp_id": "mp-1222542",
+          "similarity": 0.827685534954071,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 2,
+          "db_index": 13712,
+          "mp_id": "mp-1221979",
+          "similarity": 0.8034024834632874,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 4004,
+          "mp_id": "mp-1224103",
+          "similarity": 0.7928545475006104,
+          "attn_weight": 0.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 2752,
+      "most_confident_rank": 3,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.8625094890594482,
+      "mean_sim": 0.861630916595459,
+      "sim_gap": 0.0009254217147827148,
+      "retrieval_delta_norm": 159.7647247314453,
+      "fused_shift_norm": 58.250484466552734,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 16810,
+          "mp_id": "mp-13001",
+          "similarity": 0.8625094890594482,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 19501,
+          "mp_id": "mp-1205547",
+          "similarity": 0.8615840673446655,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 4838,
+          "mp_id": "mp-1207065",
+          "similarity": 0.8607993125915527,
+          "attn_weight": 1.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 3700,
+      "most_confident_rank": 1,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.8580672740936279,
+      "mean_sim": 0.8306703567504883,
+      "sim_gap": 0.00945955514907837,
+      "retrieval_delta_norm": 204.6096954345703,
+      "fused_shift_norm": 74.60103607177734,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 10658,
+          "mp_id": "mp-190",
+          "similarity": 0.8580672740936279,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 2,
+          "db_index": 12087,
+          "mp_id": "mp-1217888",
+          "similarity": 0.8486077189445496,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 10808,
+          "mp_id": "mvc-5676",
+          "similarity": 0.7853359580039978,
+          "attn_weight": 0.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 5380,
+      "most_confident_rank": 2,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": 1.1757274620549651e-07,
+      "top1_sim": 0.8892636895179749,
+      "mean_sim": 0.8887715339660645,
+      "sim_gap": 0.00021463632583618164,
+      "retrieval_delta_norm": 187.81105041503906,
+      "fused_shift_norm": 68.47622680664062,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 18071,
+          "mp_id": "mp-1070124",
+          "similarity": 0.8892636895179749,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 2579,
+          "mp_id": "mp-1070321",
+          "similarity": 0.8890490531921387,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 3,
+          "db_index": 4316,
+          "mp_id": "mp-1069041",
+          "similarity": 0.8880017995834351,
+          "attn_weight": 7.0120567130516065e-09
+        }
+      ]
+    },
+    {
+      "sample_idx": 6552,
+      "most_confident_rank": 3,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.8225190043449402,
+      "mean_sim": 0.7832217216491699,
+      "sim_gap": 0.055756568908691406,
+      "retrieval_delta_norm": 231.8092498779297,
+      "fused_shift_norm": 84.5180435180664,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 25134,
+          "mp_id": "mp-1070601",
+          "similarity": 0.8225190043449402,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 11628,
+          "mp_id": "mp-1022726",
+          "similarity": 0.7667624354362488,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 16209,
+          "mp_id": "mp-1227389",
+          "similarity": 0.7603838443756104,
+          "attn_weight": 1.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 7797,
+      "most_confident_rank": 2,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.9128398895263672,
+      "mean_sim": 0.8722173571586609,
+      "sim_gap": 0.044126152992248535,
+      "retrieval_delta_norm": 175.03599548339844,
+      "fused_shift_norm": 63.81842041015625,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 477,
+          "mp_id": "mp-34467",
+          "similarity": 0.9128398895263672,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 17649,
+          "mp_id": "mp-1228824",
+          "similarity": 0.8687137365341187,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 3,
+          "db_index": 819,
+          "mp_id": "mp-1013527",
+          "similarity": 0.8350982666015625,
+          "attn_weight": 0.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 7862,
+      "most_confident_rank": 1,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.8637082576751709,
+      "mean_sim": 0.8621275424957275,
+      "sim_gap": 0.00043255090713500977,
+      "retrieval_delta_norm": 254.7561492919922,
+      "fused_shift_norm": 92.88451385498047,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 1743,
+          "mp_id": "mp-1184955",
+          "similarity": 0.8637082576751709,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 2,
+          "db_index": 4169,
+          "mp_id": "mp-1184970",
+          "similarity": 0.8632757067680359,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 3,
+          "db_index": 19325,
+          "mp_id": "mp-11305",
+          "similarity": 0.859398603439331,
+          "attn_weight": 0.0
+        }
+      ]
+    },
+    {
+      "sample_idx": 7875,
+      "most_confident_rank": 2,
+      "attn_top1_weight": 1.0,
+      "gate": 1.0,
+      "attn_entropy": -0.0,
+      "top1_sim": 0.9107237458229065,
+      "mean_sim": 0.9038515686988831,
+      "sim_gap": 0.009350955486297607,
+      "retrieval_delta_norm": 169.31663513183594,
+      "fused_shift_norm": 61.733123779296875,
+      "retrieval": [
+        {
+          "rank": 1,
+          "db_index": 6737,
+          "mp_id": "mp-1077558",
+          "similarity": 0.9107237458229065,
+          "attn_weight": 0.0
+        },
+        {
+          "rank": 2,
+          "db_index": 21427,
+          "mp_id": "mp-1024951",
+          "similarity": 0.9013727903366089,
+          "attn_weight": 1.0
+        },
+        {
+          "rank": 3,
+          "db_index": 3572,
+          "mp_id": "mp-1024960",
+          "similarity": 0.8994581699371338,
+          "attn_weight": 0.0
+        }
+      ]
+    }
+  ]
+}

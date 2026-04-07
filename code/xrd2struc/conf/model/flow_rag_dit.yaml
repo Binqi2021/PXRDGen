@@ -1,0 +1,48 @@
+_target_: pxrdgen.model.flow_shift_align.CSPFlowRAG
+time_dim: 256
+cost_coord: 100.
+cost_lattice: 1.
+timesteps: 1000
+align: false
+
+encoder_xrd_fix: true
+ckpt_path: ${workpath}/pre_ckpt/
+encoder_xrd_ckpt: CL_T_0_05.ckpt
+encoder_xrd:
+  _target_: pxrdgen.model.encoder_xrd.xrd_encoder_T
+  hidden_size: 128
+  num_layers: 4
+  num_heads: 4
+  dropout: 0.1
+  latent_size: ${model.time_dim}
+
+decoder:
+  _target_: pxrdgen.model.dit.DiT
+  hidden_dim: 512
+  max_atoms: 100
+  num_layers: 6
+  nhead: 8
+  mlp_ratio: 4.0
+  ip: true
+
+# RAG config
+retrieval_db_path: ${workpath}/retrieval_db/train
+retrieval_k: 1
+retrieval_cache_path: null
+
+# Oracle retrieval: use GT structure embeddings instead of FAISS retrieval.
+oracle_train_mode: false
+oracle_valid_mode: false
+oracle_test_mode: false
+oracle_repeat_gt: false
+oracle_train_db_path: ${workpath}/retrieval_db/train
+oracle_valid_db_path: ${workpath}/retrieval_db/valid
+oracle_test_db_path: ${workpath}/retrieval_db/test
+
+# Clean oracle upper-bound mode:
+# - force oracle k=1
+# - bypass retrieval-quality gate and use minimal fusion
+oracle_clean_fusion: false
+oracle_clean_force_k1: true
+oracle_clean_residual: true
+oracle_clean_learn_alpha: false

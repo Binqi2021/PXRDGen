@@ -114,3 +114,44 @@ Logged metrics: `top1_sim` (retrieval similarity), `xrd_ret_cos` (xrd-retrieval 
 - **Cross-attention fusion**: replace softmax aggregation with cross-attention (Q=xrd_emb, K/V=struc_embs). More expressive but adds parameters.
 - **Larger retrieval DB**: merge train+valid, or incorporate external crystal databases.
 - **Retrieval-aware loss**: auxiliary loss encouraging retrieved structures to be close to ground truth.
+
+## 2026-03-31: Clean Oracle Upper-Bound Path
+
+### Motivation
+- Existing oracle experiment injected GT structure embeddings, but still used retrieval-quality gate statistics (`top1/mean/gap/entropy`).
+- For upper-bound testing this is not clean: gate behavior is tied to noisy-retrieval assumptions, while oracle retrieval is deterministic.
+
+### Model Changes
+- Added `OracleCleanFusion` in `code/xrd2struc/pxrdgen/model/flow_shift_align.py`.
+- In oracle+clean mode, fusion bypasses retrieval-quality gate and uses minimal injection:
+  - residual mode: `fused = xrd_emb + alpha * delta(struc_emb_gt)`
+  - non-residual mode: `fused = alpha * delta(struc_emb_gt)`
+- Added config switches in `code/xrd2struc/conf/model/flow_rag.yaml`:
+  - `oracle_clean_fusion`
+  - `oracle_clean_force_k1`
+  - `oracle_clean_residual`
+  - `oracle_clean_learn_alpha`
+- Default oracle repetition changed to `oracle_repeat_gt: false`.
+- When clean oracle is enabled, gate warmup is disabled and oracle retrieval can be forced to `k=1`.
+
+### Evaluation Path Changes
+- `code/xrd2struc/scripts/evaluate_flow.py` now supports `--oracle_clean` (must be used with `--oracle`).
+- In `--oracle --oracle_clean`, script auto-overrides:
+  - `retrieval_k=1`
+  - `oracle_repeat_gt=false`
+  - `gate_warmup_epochs=0`
+  - clean oracle fusion enabled
+- Output suffix for this mode: `_oracle_clean`.
+
+### New SLURM Jobs
+- Training: `slurm_jobs/full_rag_oracle_clean.sbatch`
+- Evaluation: `slurm_jobs/eval_full_rag_oracle_clean.sbatch`
+
+### Recommended Usage
+```bash
+# Train clean-oracle model
+sbatch /public/home/huangtianqi/res/PXRDGen/slurm_jobs/full_rag_oracle_clean.sbatch
+
+# Evaluate clean-oracle upper bound
+sbatch /public/home/huangtianqi/res/PXRDGen/slurm_jobs/eval_full_rag_oracle_clean.sbatch
+```

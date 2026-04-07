@@ -11,8 +11,8 @@ Usage:
     cd code/xrd2struc
     python scripts/precompute_retrieval.py \
         --db_path retrieval_db/train \
-        --k 3 \
-        --output retrieval_db/train/cache_k3.pt
+        --k 10 \
+        --output retrieval_db/train/cache_k10.pt
 """
 
 import argparse
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--db_path', type=str, required=True)
-    parser.add_argument('--k', type=int, default=3)
+    parser.add_argument('--k', type=int, default=10)
     parser.add_argument('--output', type=str, default=None)
     args = parser.parse_args()
 
@@ -58,6 +58,7 @@ def main():
 
     all_struc_embs = np.zeros((N, k, struc_embs.shape[1]), dtype=np.float32)
     all_sims = np.full((N, k), -1e9, dtype=np.float32)
+    all_indices = np.zeros((N, k), dtype=np.int64)
 
     for start in range(0, N, batch_size):
         end = min(start + batch_size, N)
@@ -74,6 +75,7 @@ def main():
                     continue
                 all_struc_embs[global_idx, kept] = struc_embs[idx]
                 all_sims[global_idx, kept] = D[b, j]
+                all_indices[global_idx, kept] = idx
                 kept += 1
                 if kept == k:
                     break
@@ -82,6 +84,7 @@ def main():
                 for fill in range(kept, k):
                     if kept > 0:
                         all_struc_embs[global_idx, fill] = all_struc_embs[global_idx, kept - 1]
+                        all_indices[global_idx, fill] = all_indices[global_idx, kept - 1]
 
         if (start // batch_size) % 5 == 0:
             print(f"  {end}/{N}")
@@ -92,14 +95,19 @@ def main():
     cache = {
         'struc_embs': torch.from_numpy(all_struc_embs),  # (N, K, D)
         'sims': torch.from_numpy(all_sims),               # (N, K)
+        'indices': torch.from_numpy(all_indices),         # (N, K)
         'mp_id_to_idx': mp_id_to_idx,
         'k': k,
     }
 
+    output_dir = os.path.dirname(output)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
     torch.save(cache, output)
     print(f"Saved cache to {output}")
     print(f"  struc_embs: {cache['struc_embs'].shape}")
     print(f"  sims: {cache['sims'].shape}")
+    print(f"  indices: {cache['indices'].shape}")
     print(f"  mean top1 sim: {all_sims[:, 0].mean():.4f}")
 
 

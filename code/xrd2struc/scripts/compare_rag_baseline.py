@@ -247,7 +247,9 @@ def main():
         'top_non_improved': top_non_improved,
         'all_results': results
     }
-    with open(output_dir / 'comparison_summary.json', 'w') as f:
+    summary_path = output_dir / 'comparison_summary.json'
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(summary_path, 'w') as f:
         json.dump(summary, f, indent=2)
 
     print(f"\nGenerating visualizations for selected samples...")

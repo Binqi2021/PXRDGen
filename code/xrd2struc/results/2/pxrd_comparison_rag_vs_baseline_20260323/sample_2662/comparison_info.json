@@ -1,0 +1,19 @@
+{
+  "sample_idx": 2662,
+  "retrieval_model": "rag",
+  "retrieved_indices": [
+    3375,
+    8129,
+    7349
+  ],
+  "models": {
+    "rag": {
+      "pt_path": "/public/home/huangtianqi/res/PXRDGen/code/xrd2struc/outputs/full_rag_new/best_sample1_0.pt",
+      "generated_cif": "rag_generated.cif"
+    },
+    "baseline": {
+      "pt_path": "/public/home/huangtianqi/res/PXRDGen/data/outs/xrd2struc/flow_CNN/last_sample1_0.pt",
+      "generated_cif": "baseline_generated.cif"
+    }
+  }
+}

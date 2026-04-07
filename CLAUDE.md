@@ -215,3 +215,21 @@ The `num_sanity_val_steps` key exists in `conf/logging/default.yaml`, so always 
 
 - Default config path `/data/mp20` is for Docker only
 - On this cluster, use absolute path: `data.file_path=/public/home/huangtianqi/res/PXRDGen/data/mp20`
+
+### Multi-GPU Training (DDP)
+
+**需要改的 3 处代码**：
+
+1. **配置** (`conf/logging/default.yaml`)：加 `strategy: ddp`，改 `devices: [0,1,2,3]`（或 `devices: -1` 用所有卡）
+2. **日志** (`flow_shift_align.py`)：所有 `self.log()` 和 `self.log_dict()` 加 `sync_dist=True`，否则 DDP 下每卡各自记日志会乱
+3. **SLURM 脚本**：`--gres=gpu:N`，`--ntasks-per-node=N`（N = GPU 数）
+
+**不需要改的**：
+- DataModule：Lightning DDP 自动加 DistributedSampler，不需要手动处理
+- Retriever：每个进程独立加载 FAISS index（~27MB），内存开销可忽略
+- main.py：不需要改
+
+**注意事项**：
+- DDP 下 effective batch_size = per_gpu_batch_size × num_gpus，需要相应调整 lr 或 batch_size
+- `retrieve_with_exclusion` 里有 Python for 循环，是 CPU 瓶颈，但多卡下每卡 batch 更小，影响不大
+- Hydra override 示例：`logging.pl_trainer.devices=[0,1,2,3] +logging.pl_trainer.strategy=ddp`

@@ -1,0 +1,12 @@
+{
+  "sample_idx": 8017,
+  "rag": {
+    "match": true,
+    "rmse": 0.008568198433721416
+  },
+  "baseline": {
+    "match": false,
+    "rmse": 0.47741924885516196
+  },
+  "improvement": 0.46885105042144054
+}
